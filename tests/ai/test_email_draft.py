@@ -61,5 +61,55 @@ class EmailDraftTests(unittest.TestCase):
         self.assertEqual(result["subject"].split("ADEM ")[-1], "TEST-0001")
 
 
+    def test_empty_detail_json_is_accepted(self):
+        provider = FakeProvider()
+        offer = SimpleNamespace(
+            ref="TEST-0002",
+            title="IT Support",
+            url="https://example.invalid/job",
+            listing_json="{}",
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = Path(tmp) / "profile.txt"
+            profile.write_text("Fictional candidate with IT support training.", encoding="utf-8")
+
+            result = generate_email_draft(
+                offer=offer,
+                employer="",
+                detail_json_str="",
+                profile_path=profile,
+                provider=provider,
+            )
+
+        self.assertTrue(result["subject"])
+        self.assertTrue(result["body"])
+        self.assertIn('"details": {}', provider.prompt)
+
+    def test_invalid_provider_json_raises_value_error(self):
+        class InvalidProvider:
+            def generate_text(self, prompt, system_prompt, temperature=0.2):
+                return "not valid JSON"
+
+        offer = SimpleNamespace(
+            ref="TEST-0003",
+            title="IT Support",
+            url="https://example.invalid/job",
+            listing_json="{}",
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = Path(tmp) / "profile.txt"
+            profile.write_text("Fictional candidate.", encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "invalid email JSON"):
+                generate_email_draft(
+                    offer=offer,
+                    detail_json_str="",
+                    profile_path=profile,
+                    provider=InvalidProvider(),
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

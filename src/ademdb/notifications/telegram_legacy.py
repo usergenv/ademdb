@@ -28,6 +28,7 @@ from ademdb.core.database import connect
 from ademdb.core.offer import Offer
 from ademdb.profile.cv_tailor import tailor_cv
 from ademdb.profile.motivation_letter import generate_motivation_letter
+from ademdb.writing.email_draft import generate_email_draft
 
 # ── Paths and environment ─────────────────────────────────────────────
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -67,16 +68,23 @@ def _tg_api(method, chat_id=TELEGRAM_CHAT_ID, **kwargs):
         return None
 
 
-def send_telegram_message(text, chat_id=TELEGRAM_CHAT_ID, reply_markup=None, disable_preview=True):
+def send_telegram_message(
+    text,
+    chat_id=TELEGRAM_CHAT_ID,
+    reply_markup=None,
+    disable_preview=True,
+    parse_mode="Markdown",
+):
     """Send a message via Telegram Bot API (sendMessage)."""
-    result = _tg_api(
-        "sendMessage",
-        chat_id=chat_id,
-        text=text,
-        parse_mode="Markdown",
-        disable_web_page_preview=disable_preview,
-        reply_markup=json.dumps(reply_markup) if reply_markup else None,
-    )
+    kwargs = {
+        "text": text,
+        "disable_web_page_preview": disable_preview,
+        "reply_markup": json.dumps(reply_markup) if reply_markup else None,
+    }
+    if parse_mode:
+        kwargs["parse_mode"] = parse_mode
+
+    result = _tg_api("sendMessage", chat_id=chat_id, **kwargs)
     if result and result.get("ok"):
         return result["result"].get("message_id")
     print(f"Telegram sendMessage failed: {result}", file=sys.stderr)
@@ -342,11 +350,12 @@ def build_notify_markup(ref, email_subject, email_body, email_recipient, applica
         "copy_text": {"text": email_subject}
     }])
 
-    # Row 2: Copy email body
-    buttons.append([{
-        "text": "📋 Copy email body",
-        "copy_text": {"text": email_body}
-    }])
+    # Row 2: Copy email body (Telegram copyText limit is 256 characters)
+    if email_body and len(email_body) <= 256:
+        buttons.append([{
+            "text": "📋 Copy email body",
+            "copy_text": {"text": email_body}
+        }])
 
     # Row 3: Copy recipient (only if available)
     if email_recipient:
@@ -505,8 +514,18 @@ def cmd_notify(top_n=5):
         score_info = f"QWEN: {qwen_score}/10 | DeepSeek: {deepseek_score}/10"
         application_method = get_application_method(detail_json)
         email_recipient = extract_email_from_detail(detail_json)
-        email_subject = generate_email_subject(title, ref)
-        email_body = generate_email_body(title, ref, employer, detail_json)
+        try:
+            email_draft = generate_email_draft(
+                offer_model,
+                employer=employer,
+                detail_json_str=detail_json,
+            )
+            email_subject = email_draft['subject']
+            email_body = email_draft['body']
+        except Exception as exc:
+            print(f'  ⚠️ {ref} — AI email draft failed; using fallback: {exc}')
+            email_subject = generate_email_subject(title, ref)
+            email_body = generate_email_body(title, ref, employer, detail_json)
 
         # Build short caption for the document (under 1024 chars)
         recipient_display = f"`{email_recipient}`" if email_recipient else "No direct email available — ADEM preselection"
@@ -520,7 +539,7 @@ def cmd_notify(top_n=5):
             f"🔗 Application: {app_link_text}\n"
             f"📊 Compatibility: {score_info}\n"
             f"📨 Method: {application_method}\n\n"
-            f"Use the buttons below to copy subject, body, and recipient.\n"
+            f"Use the buttons below to copy subject and recipient.\n"
             f"Attach the PDF and send your email manually."
         )
 
@@ -534,6 +553,23 @@ def cmd_notify(top_n=5):
         )
 
         if result:
+            # Telegram copyText supports up to 256 characters.
+            # Send longer email bodies as plain-text messages after the PDF.
+            if email_body and len(email_body) > 256:
+                print(f"  📨 {ref} — Sending long email body separately")
+                for offset in range(0, len(email_body), 4000):
+                    body_chunk = email_body[offset:offset + 4000]
+                    body_msg_id = send_telegram_message(
+                        body_chunk,
+                        parse_mode=None,
+                    )
+                    if not body_msg_id:
+                        print(
+                            f"  ⚠️ {ref} — Email body message failed; "
+                            "PDF notification was still sent"
+                        )
+                        break
+
             msg_id = int(result)
 
             conn.execute(
