@@ -344,6 +344,14 @@ Preview up to 10 pending offers without sending messages:
 python adem_notify.py --limit 10
 ```
 
+### Filter offers / Filtrar ofertas
+
+Use `--keywords` to filter offer titles using comma-separated terms. Matching is case-insensitive; any matching term includes the offer.
+
+```bash
+python adem_notify.py --limit 10 --keywords "helpdesk,IT support,serveur,barista"
+```
+
 ### Send notifications / Enviar notificações
 
 Send up to 10 pending offers:
@@ -352,9 +360,9 @@ Send up to 10 pending offers:
 python adem_notify.py --limit 10 --send
 ```
 
-Only use `--send` when you intend to send messages. Successfully sent offers are marked as sent in the local database to avoid duplicate notifications.
+Only use `--send` when you intend to send messages. Successfully sent offers are marked as `notified` in the local database to avoid duplicate notifications.
 
-Use `--send` somente quando quiser enviar mensagens. As ofertas enviadas com sucesso são marcadas no banco local para evitar notificações duplicadas.
+Use `--send` somente quando quiser enviar mensagens. As ofertas enviadas com sucesso são marcadas como `notified` no banco local para evitar notificações duplicadas.
 
 The notifier does not submit job applications. It sends offer information and supports application preparation workflows.
 
