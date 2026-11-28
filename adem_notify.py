@@ -11,7 +11,7 @@ from urllib.request import Request, urlopen
 
 
 ROOT = Path(__file__).resolve().parent
-DB_PATH = ROOT / "data" / "adem_jobs.sqlite3"
+DB_PATH = Path(os.environ.get("ADEMDB_DB_PATH", ROOT / "data" / "adem_jobs.sqlite3"))
 ENV_PATH = ROOT / ".env"
 
 
@@ -118,6 +118,15 @@ def main():
         action="store_true",
         help="Envia ao Telegram e marca as ofertas como enviadas",
     )
+    parser.add_argument(
+        "--keywords",
+        default="support,helpdesk,help desk,service desk,technicien informatique,"
+                "technicien IT,technicien itinérant,serveur,serveuse,barman,"
+                "barista,restauration,réceptionniste,receptionniste,"
+                "hôte de caisse,hote de caisse,employé polyvalent,employe polyvalent,"
+                "caissier,caisse",
+        help="Palavras-chave separadas por vírgula para filtrar títulos",
+    )
     args = parser.parse_args()
 
     if args.limit < 1:
@@ -139,15 +148,23 @@ def main():
     conn = sqlite3.connect(DB_PATH)
 
     try:
-        rows = conn.execute("""
+        keywords = [word.strip().lower() for word in args.keywords.split(",") if word.strip()]
+        if not keywords:
+            parser.error("Informe pelo menos uma palavra-chave em --keywords")
+
+        conditions = " OR ".join("lower(title) LIKE ?" for _ in keywords)
+        query = f"""
             SELECT ref, title, url, detail_json
             FROM offers
             WHERE active = 1
               AND detail_json IS NOT NULL
               AND notification_state = 'pending'
+              AND ({conditions})
             ORDER BY first_seen DESC
             LIMIT ?
-        """, (args.limit,)).fetchall()
+        """
+        params = tuple(f"%{word}%" for word in keywords) + (args.limit,)
+        rows = conn.execute(query, params).fetchall()
 
         if not rows:
             print("Nenhuma oferta pendente com detalhes.")
@@ -172,7 +189,7 @@ def main():
 
             conn.execute("""
                 UPDATE offers
-                SET notification_state = 'sent',
+                SET notification_state = 'notified',
                     telegram_message_id = ?
                 WHERE ref = ?
             """, (message_id, ref))
