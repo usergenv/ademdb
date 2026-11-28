@@ -2,3 +2,13 @@ data/
 __pycache__/
 *.py[cod]
 .venv/
+
+# Local credentials and environment
+.env
+.env.*
+!.env.example
+
+# Local databases and runtime data
+*.sqlite
+*.sqlite3
+*.db

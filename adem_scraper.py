@@ -9,6 +9,7 @@ import time
 import unicodedata
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
+from urllib.parse import urlparse
 from urllib.error import HTTPError, URLError
 
 from bs4 import BeautifulSoup
@@ -107,6 +108,22 @@ def init_db(conn):
         )
     """)
 
+    columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(offers)")
+    }
+
+    if "notification_state" not in columns:
+        conn.execute("""
+            ALTER TABLE offers
+            ADD COLUMN notification_state TEXT NOT NULL DEFAULT 'pending'
+        """)
+
+    if "telegram_message_id" not in columns:
+        conn.execute("""
+            ALTER TABLE offers
+            ADD COLUMN telegram_message_id INTEGER
+        """)
+
     conn.execute("""
         CREATE TABLE IF NOT EXISTS scan_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -195,13 +212,93 @@ def get_detail(url, expected_ref):
         if description else ""
     )
 
+    application_info = _extract_application_info(offer, description, html)
+
     return {
         "ref": str(expected_ref),
         "url": url,
         "offer": offer,
         "description": description_text,
+        "application": application_info,
         "fetched_at": now(),
     }
+
+
+def _extract_application_info(offer, description_tag, html):
+    """Extract application method, email, URL, employer ref from offer data."""
+    info = {}
+
+    # 1. offerType from config (e.g., "Candidature directe", "Réservée aux candidats", "avec présélection")
+    offer_type = offer.get("offerType", "")
+    if offer_type:
+        info["offer_type_raw"] = offer_type
+        # Classify method
+        ot_lower = offer_type.lower()
+        if "directe" in ot_lower or "direct" in ot_lower:
+            info["method"] = "direct_employer"
+        elif "présélection" in ot_lower or "presélection" in ot_lower or "pre-selection" in ot_lower:
+            info["method"] = "adem_preselection"
+        elif "réservée" in ot_lower or "reserved" in ot_lower:
+            info["method"] = "adem_registered_candidate"
+        else:
+            info["method"] = "other"
+
+    # 2. Employer reference (e.g., Requisition ID)
+    employer_ref = offer.get("employerRef") or offer.get("employer_ref")
+    if not employer_ref:
+        import re
+        ref_match = re.search(
+            r"(?:Requisition\s*ID|Employer\s*Ref|Réf\.\s*employeur)[:\s]*([A-Za-z0-9]+)",
+            html,
+            re.IGNORECASE,
+        )
+        if ref_match:
+            employer_ref = ref_match.group(1)
+    if employer_ref:
+        info["employer_ref"] = str(employer_ref)
+
+    # 3. Extract links from description (portal URLs, external forms)
+    if description_tag:
+        links = description_tag.find_all("a", href=True)
+        portal_urls = []
+        for link in links:
+            href = link.get("href", "").strip()
+            text = link.get_text(strip=True)
+            parsed = urlparse(href)
+            host = (parsed.hostname or "").lower()
+
+            # Keep only absolute HTTP(S) links outside ADEM domains.
+            is_http = parsed.scheme in {"http", "https"}
+            is_adem = host == "adem.public.lu" or host.endswith(".adem.public.lu")
+
+            if is_http and host and not is_adem:
+                portal_urls.append({"url": href, "text": text})
+        if portal_urls:
+            info["portal_links"] = portal_urls
+
+    # 4. Extract emails from description and full page
+    import re as re2
+    all_text = (description_tag.get_text("\n", strip=True) if description_tag else "") + " " + html
+    emails = set(re2.findall(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", all_text))
+    # Filter out ADEM system emails
+    emails = {e for e in emails if "adem" not in e.lower() and "noreply" not in e.lower()}
+    if emails:
+        info["emails"] = sorted(emails)
+
+    # 5. Check for 'reserved to registered candidates' text
+    desc_text = description_tag.get_text("\n", strip=True) if description_tag else ""
+    reserved_patterns = [
+        r"réservée aux candidats inscrits",
+        r"réservée aux demandeurs d'emploi inscrits",
+        r"reserved to registered candidates",
+        r"reserved to ADEM registered",
+    ]
+    for pattern in reserved_patterns:
+        if re2.search(pattern, desc_text, re2.IGNORECASE):
+            info["is_registered_only"] = True
+            break
+
+    return info
 
 
 def download_missing_details(conn, limit, delay):

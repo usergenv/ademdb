@@ -97,3 +97,32 @@ A classificação das vagas, análise de perfil, geração de CV e cartas de mot
 ## Aviso
 
 Respeite os termos do site ADEM e evite requisições excessivas. Use `--delay 1.0` para maior segurança.
+
+## Telegram notifications / Notificações Telegram
+
+The optional `adem_notify.py` script can preview active job offers with downloaded details and send them to a Telegram chat.
+
+O script opcional `adem_notify.py` permite pré-visualizar ofertas ativas com detalhes baixados e enviá-las para um chat do Telegram.
+
+### Configuration / Configuração
+
+1. Copy the example environment file:
+   `cp .env.example .env`
+2. Edit `.env` and set your Telegram bot token and chat ID.
+3. Keep `.env` private. It is ignored by Git.
+
+### Preview offers / Pré-visualizar ofertas
+
+Preview up to 10 pending offers without sending anything:
+
+`python adem_notify.py --limit 10`
+
+### Send notifications / Enviar notificações
+
+Send up to 10 pending offers to Telegram:
+
+`python adem_notify.py --limit 10 --send`
+
+Only use `--send` when you want to send messages. Successfully sent offers are marked as `sent` in the local database to avoid duplicate notifications.
+
+The notifier does not submit job applications. It only sends offer information to Telegram.
