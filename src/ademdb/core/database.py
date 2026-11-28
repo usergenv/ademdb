@@ -60,6 +60,18 @@ def initialize_schema(connection: sqlite3.Connection) -> None:
             ADD COLUMN telegram_message_id INTEGER
         """)
 
+    if "submitted" not in columns:
+        connection.execute("""
+            ALTER TABLE offers
+            ADD COLUMN submitted INTEGER NOT NULL DEFAULT 0
+        """)
+
+    if "submitted_at" not in columns:
+        connection.execute("""
+            ALTER TABLE offers
+            ADD COLUMN submitted_at TEXT
+        """)
+
     connection.execute("""
         CREATE TABLE IF NOT EXISTS scan_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

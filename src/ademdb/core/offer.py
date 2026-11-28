@@ -1,6 +1,6 @@
 """Core data model for an ADEM job offer."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from typing import Any
 
 
@@ -21,6 +21,12 @@ class Offer:
     def from_row(cls, row: Any) -> "Offer":
         """Create an Offer from a SQLite row or mapping."""
         data = dict(row)
+        allowed_fields = {field.name for field in fields(cls)}
+        data = {
+            key: value
+            for key, value in data.items()
+            if key in allowed_fields
+        }
         if "active" in data:
             data["active"] = bool(data["active"])
         return cls(**data)

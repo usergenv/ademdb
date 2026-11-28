@@ -28,6 +28,39 @@ class LMStudioProvider:
         self.api_key = api_key or os.getenv("ADEMDB_LMSTUDIO_API_KEY", "")
         self.timeout = timeout
 
+    def generate_text(
+        self,
+        prompt: str,
+        system_prompt: str,
+        temperature: float = 0.2,
+    ) -> str:
+        """Generate text using the configured local LM Studio model."""
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+
+        response = httpx.post(
+            f"{self.base_url}/chat/completions",
+            headers=headers,
+            json={
+                "model": self.model,
+                "temperature": temperature,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": prompt},
+                ],
+            },
+            timeout=self.timeout,
+        )
+        response.raise_for_status()
+
+        payload = response.json()
+        content = payload["choices"][0]["message"]["content"]
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("LM Studio retornou texto vazio")
+
+        return content.strip()
+
     def classify(
         self,
         offer: Offer,

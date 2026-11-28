@@ -35,5 +35,43 @@ class LMStudioProviderTests(unittest.TestCase):
         self.assertEqual(provider.api_key, "test-key")
 
 
+
+    def test_generate_text_uses_lm_studio_api(self):
+        provider = LMStudioProvider(
+            base_url="http://localhost:1234/v1",
+            model="qwen-test",
+        )
+
+        mock_response = unittest.mock.Mock()
+        mock_response.json.return_value = {
+            "choices": [
+                {"message": {"content": "  CV adaptado fictício  "}}
+            ]
+        }
+
+        with patch(
+            "ademdb.ai.providers.lm_studio.httpx.post",
+            return_value=mock_response,
+        ) as mock_post:
+            result = provider.generate_text(
+                prompt="Adaptar CV para vaga de teste",
+                system_prompt="Não inventar dados.",
+            )
+
+        mock_response.raise_for_status.assert_called_once()
+        self.assertEqual(result, "CV adaptado fictício")
+
+        call_args = mock_post.call_args
+        self.assertEqual(
+            call_args.args[0],
+            "http://localhost:1234/v1/chat/completions",
+        )
+        self.assertEqual(call_args.kwargs["json"]["model"], "qwen-test")
+        self.assertEqual(
+            call_args.kwargs["json"]["messages"][1]["content"],
+            "Adaptar CV para vaga de teste",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
