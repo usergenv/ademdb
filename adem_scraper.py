@@ -2,9 +2,7 @@
 
 import argparse
 import json
-import os
 import re
-import sqlite3
 import time
 import unicodedata
 from datetime import datetime, timezone
@@ -13,6 +11,13 @@ from urllib.parse import urlparse
 from urllib.error import HTTPError, URLError
 
 from bs4 import BeautifulSoup
+
+from ademdb.core.database import (
+    save_listing as core_save_listing,
+    connect,
+    default_database_path,
+    initialize_schema,
+)
 
 
 INDEX_ID = (
@@ -27,10 +32,8 @@ DETAIL_BASE = "https://adem.public.lu/en/jobboard/offre/"
 
 # O banco é criado na mesma pasta do script, não no diretório de execução
 def _resolve_db_path():
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    db_dir = os.path.join(script_dir, "data")
-    os.makedirs(db_dir, exist_ok=True)
-    return os.path.join(db_dir, "adem_jobs.sqlite3")
+    """Compatibilidade: usa o caminho de banco definido no Core."""
+    return str(default_database_path())
 
 
 def now():
@@ -95,99 +98,30 @@ def get_listing():
 
 
 def init_db(conn):
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS offers (
-            ref TEXT PRIMARY KEY,
-            title TEXT,
-            url TEXT,
-            listing_json TEXT NOT NULL,
-            detail_json TEXT,
-            first_seen TEXT NOT NULL,
-            last_seen TEXT NOT NULL,
-            active INTEGER NOT NULL DEFAULT 1
-        )
-    """)
-
-    columns = {
-        row[1] for row in conn.execute("PRAGMA table_info(offers)")
-    }
-
-    if "notification_state" not in columns:
-        conn.execute("""
-            ALTER TABLE offers
-            ADD COLUMN notification_state TEXT NOT NULL DEFAULT 'pending'
-        """)
-
-    if "telegram_message_id" not in columns:
-        conn.execute("""
-            ALTER TABLE offers
-            ADD COLUMN telegram_message_id INTEGER
-        """)
-
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS scan_log (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            scanned_at TEXT NOT NULL,
-            listing_count INTEGER NOT NULL,
-            details_downloaded INTEGER NOT NULL,
-            details_failed INTEGER NOT NULL
-        )
-    """)
-
-    conn.execute("""
-        CREATE TEMP TABLE IF NOT EXISTS current_refs (
-            ref TEXT PRIMARY KEY
-        )
-    """)
-
-    conn.commit()
-
+    """Compatibilidade: delega a criação do schema ao Core."""
+    initialize_schema(conn)
 
 def save_listing(conn, items):
-    timestamp = now()
+    """Compatibilidade: prepara URLs e delega persistência ao Core."""
+    if not items:
+        raise ValueError(
+            "Listagem vazia; nenhuma oferta será alterada."
+        )
 
-    conn.execute("DELETE FROM current_refs")
-
+    prepared = []
     for item in items:
         ref = str(item["ref"])
         title = item.get("title", "")
         url = DETAIL_BASE + slugify(title) + "-" + ref + ".html"
 
-        conn.execute(
-            "INSERT INTO current_refs(ref) VALUES (?)",
-            (ref,),
-        )
+        prepared.append({
+            "ref": ref,
+            "title": title,
+            "url": url,
+            "listing_json": item,
+        })
 
-        conn.execute("""
-            INSERT INTO offers (
-                ref, title, url, listing_json,
-                first_seen, last_seen, active
-            )
-            VALUES (?, ?, ?, ?, ?, ?, 1)
-            ON CONFLICT(ref) DO UPDATE SET
-                title = excluded.title,
-                url = excluded.url,
-                listing_json = excluded.listing_json,
-                last_seen = excluded.last_seen,
-                active = 1
-        """, (
-            ref,
-            title,
-            url,
-            json.dumps(item, ensure_ascii=False),
-            timestamp,
-            timestamp,
-        ))
-
-    # Só removemos ofertas após a listagem completa ter sido validada.
-    conn.execute("""
-        UPDATE offers
-        SET active = 0
-        WHERE ref NOT IN (SELECT ref FROM current_refs)
-    """)
-
-    conn.commit()
-
+    core_save_listing(conn, prepared)
 
 def get_detail(url, expected_ref):
     html = fetch(url).decode("utf-8", errors="replace")
@@ -234,7 +168,9 @@ def _extract_application_info(offer, description_tag, html):
         info["offer_type_raw"] = offer_type
         # Classify method
         ot_lower = offer_type.lower()
-        if "directe" in ot_lower or "direct" in ot_lower:
+        if re.search(r"\bindirect(?:e)?\b", ot_lower):
+            info["method"] = "other"
+        elif re.search(r"\bdirect(?:e)?\b", ot_lower):
             info["method"] = "direct_employer"
         elif "présélection" in ot_lower or "presélection" in ot_lower or "pre-selection" in ot_lower:
             info["method"] = "adem_preselection"
@@ -246,7 +182,6 @@ def _extract_application_info(offer, description_tag, html):
     # 2. Employer reference (e.g., Requisition ID)
     employer_ref = offer.get("employerRef") or offer.get("employer_ref")
     if not employer_ref:
-        import re
         ref_match = re.search(
             r"(?:Requisition\s*ID|Employer\s*Ref|Réf\.\s*employeur)[:\s]*([A-Za-z0-9]+)",
             html,
@@ -360,7 +295,7 @@ def main():
 
     db_path = _resolve_db_path()
     print(f"Banco: {db_path}")
-    conn = sqlite3.connect(db_path)
+    conn = connect(db_path)
     init_db(conn)
 
     try:
