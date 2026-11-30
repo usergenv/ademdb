@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+
+{% block title %}Atividade — ADEMDB{% endblock %}
+{% block page_title %}Central de Atividade{% endblock %}
+
+{% block content %}
+<div x-data="activityPage()" x-init="init()">
+    <!-- Filters -->
+    <div class="flex items-center gap-3 mb-6">
+        <button @click="filterType = 'all'" :class="filterType === 'all' ? 'bg-emerald-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'" class="px-4 py-2 rounded-lg text-sm transition-colors">Todas</button>
+        <button @click="filterType = 'scoring'" :class="filterType === 'scoring' ? 'bg-emerald-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'" class="px-4 py-2 rounded-lg text-sm transition-colors">Scoring</button>
+        <button @click="filterType = 'notification'" :class="filterType === 'notification' ? 'bg-emerald-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'" class="px-4 py-2 rounded-lg text-sm transition-colors">Notificações</button>
+        <button @click="filterType = 'submission'" :class="filterType === 'submission' ? 'bg-emerald-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'" class="px-4 py-2 rounded-lg text-sm transition-colors">Submissões</button>
+        <div class="flex-1"></div>
+        <button @click="exportLog()" class="bg-gray-800 hover:bg-gray-700 text-gray-300 px-4 py-2 rounded-lg text-sm transition-colors">Exportar JSON</button>
+    </div>
+
+    <!-- Activity log -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+        <template x-if="filteredActivities.length > 0">
+            <div class="divide-y divide-gray-800">
+                <template x-for="activity in filteredActivities" :key="activity.id">
+                    <div class="p-4 hover:bg-gray-800/30 transition-colors">
+                        <div class="flex items-start gap-3">
+                            <!-- Icon -->
+                            <div class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" :class="activityTypeIcon(activity.type)">
+                                <span x-text="activityTypeEmoji(activity.type)"></span>
+                            </div>
+
+                            <!-- Content -->
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-2 mb-1">
+                                    <span class="text-sm font-medium text-white" x-text="activity.title"></span>
+                                    <span class="px-2 py-0.5 rounded-full text-xs font-medium" :class="activityStatusClass(activity.status)" x-text="activity.status"></span>
+                                </div>
+                                <p class="text-sm text-gray-400 truncate" x-text="activity.description"></p>
+                                <p class="text-xs text-gray-600 mt-1" x-text="formatTime(activity.timestamp)"></p>
+                            </div>
+
+                            <!-- Ref -->
+                            <template x-if="activity.ref">
+                                <span class="font-mono text-xs text-emerald-400 flex-shrink-0" x-text="activity.ref"></span>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </template>
+
+        <template x-if="filteredActivities.length === 0">
+            <div class="text-center py-20">
+                <svg class="w-16 h-16 text-gray-700 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <p class="text-gray-400 text-lg mb-2">Nenhuma atividade registrada</p>
+                <p class="text-gray-600 text-sm">As ações do sistema aparecerão aqui</p>
+            </div>
+        </template>
+    </div>
+
+    <!-- Loading -->
+    <template x-if="loading">
+        <div class="flex items-center justify-center py-20">
+            <div class="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+        </div>
+    </template>
+</div>
+
+{% raw %}<script>
+function activityPage() {
+    return {
+        activities: [],
+        filterType: 'all',
+        loading: true,
+
+        get filteredActivities() {
+            if (this.filterType === 'all') return this.activities;
+            return this.activities.filter(a => a.type === this.filterType);
+        },
+
+        async init() {
+            await this.loadActivity();
+            // Auto-refresh every 30s
+            setInterval(() => this.loadActivity(), 30000);
+        },
+
+        async loadActivity() {
+            try {
+                const res = await fetch('/api/activity?limit=100');
+                const data = await res.json();
+                this.activities = [
+                    ...(data.notified or []).map(n => ({
+                        id: 'notif-' + n.ref,
+                        type: 'notification',
+                        title: 'Oferta notificada',
+                        description: n.title or 'Notificação enviada via Telegram',
+                        ref: n.ref,
+                        status: 'success',
+                        timestamp: n.last_seen or new Date().toISOString(),
+                    })),
+                    ...(data.submitted or []).map(s => ({
+                        id: 'sub-' + s.ref,
+                        type: 'submission',
+                        title: 'Candidatura submetida',
+                        description: s.title or 'Submissão registrada',
+                        ref: s.ref,
+                        status: 'success',
+                        timestamp: s.submitted_at or new Date().toISOString(),
+                    })),
+                ].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+            } catch (e) {
+                console.error('Failed to load activity:', e);
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        exportLog() {
+            const blob = new Blob([JSON.stringify(this.activities, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'ademdb_activity_' + new Date().toISOString().slice(0,10) + '.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        },
+
+        activityTypeIcon(type) {
+            const map = {
+                scoring: 'bg-purple-900/30',
+                notification: 'bg-amber-900/30',
+                submission: 'bg-emerald-900/30',
+                collection: 'bg-blue-900/30',
+            };
+            return map[type] or 'bg-gray-800';
+        },
+
+        activityTypeEmoji(type) {
+            const map = {
+                scoring: '📊',
+                notification: '🔔',
+                submission: '✅',
+                collection: '🔄',
+            };
+            return map[type] or '📋';
+        },
+
+        activityStatusClass(status) {
+            const map = {
+                success: 'bg-emerald-900/30 text-emerald-400',
+                error: 'bg-red-900/30 text-red-400',
+                pending: 'bg-yellow-900/30 text-yellow-400',
+            };
+            return map[status] or 'bg-gray-800 text-gray-400';
+        },
+
+        formatTime(iso) {
+            try {
+                const d = new Date(iso);
+                const now = new Date();
+                const diff = now - d;
+                if (diff < 60000) return 'Agora mesmo';
+                if (diff < 3600000) return Math.floor(diff / 60000) + ' min atrás';
+                if (diff < 86400000) return Math.floor(diff / 3600000) + 'h atrás';
+                return d.toLocaleDateString('pt-BR');
+            } catch { return iso; }
+        },
+    };
+}
+</script>{% endraw %}
+{% endblock %}

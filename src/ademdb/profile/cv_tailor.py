@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ademdb.ai.providers.lm_studio import LMStudioProvider
 from ademdb.core.offer import Offer
-from ademdb.profile.cv_import import extract_cv_text
+from ademdb.profile.cv_import import extract_cv_text, profile_data_to_text
 from ademdb.profile.cv_pdf import render_cv_pdf
 
 
@@ -39,6 +39,7 @@ def tailor_cv(
     offer: Offer,
     output_dir: str | Path,
     master_cv_path: str | Path | None = None,
+    profile_path: str | Path | None = None,
     provider: LMStudioProvider | None = None,
 ) -> Path:
     """Generate and save a tailored CV without modifying the master CV."""
@@ -46,12 +47,19 @@ def tailor_cv(
         raise ValueError("Référence de candidature invalide.")
 
     master_path = Path(
-        master_cv_path
+        profile_path
+        or master_cv_path
+        or os.getenv("ADEMDB_PROFILE_PATH")
         or os.getenv("ADEMDB_MASTER_CV")
         or DEFAULT_MASTER_CV
     ).expanduser()
 
-    master_text = extract_cv_text(master_path)
+    if master_path.suffix.lower() == ".json":
+        master_text = profile_data_to_text(json.loads(master_path.read_text(encoding="utf-8")))
+    elif master_path.suffix.lower() == ".txt":
+        master_text = master_path.read_text(encoding="utf-8").strip()
+    else:
+        master_text = extract_cv_text(master_path)
 
     def parse_json(value: str | None) -> object:
         if not value:

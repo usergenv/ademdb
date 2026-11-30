@@ -14,3 +14,9 @@ __pycache__/
 *.db
 _qwen_scores.json
 config/profile.txt
+
+# Local agent state, backup copies and generated package metadata
+.openclaw/
+*.bak
+*.bak.*
+*.egg-info/

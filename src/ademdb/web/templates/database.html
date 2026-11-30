@@ -1,0 +1,339 @@
+{% extends "base.html" %}
+
+{% block title %}Banco de Dados — ADEMDB{% endblock %}
+{% block page_title %}Gerenciar Banco de Dados{% endblock %}
+
+{% block content %}
+<div x-data="dbPage()" x-init="init()">
+    <!-- Database Selector -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6">
+        <h3 class="text-lg font-semibold text-white mb-4">Selecionar Banco de Dados</h3>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            <div>
+                <label class="block text-xs text-gray-500 mb-1">Caminho do arquivo SQLite</label>
+                <input type="text" x-model="selectedPath" placeholder="~/adem_jobs.sqlite3" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-emerald-500 focus:outline-none">
+            </div>
+            <div class="flex items-end gap-2">
+                <button @click="selectDatabase()" :disabled="connecting" class="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex-1">
+                    <span x-show="!connecting">Conectar Banco</span>
+                    <span x-show="connecting">Conectando...</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Suggested databases -->
+        <template x-if="suggestions.length > 0">
+            <div class="mb-3">
+                <p class="text-xs text-gray-500 mb-2">Bancos sugeridos:</p>
+                <div class="flex flex-wrap gap-2">
+                    <template x-for="sug in suggestions" :key="sug.path">
+                        <button @click="selectedPath = sug.path; selectDatabase()"
+                                class="bg-gray-800 hover:bg-gray-700 text-gray-300 px-3 py-1.5 rounded-lg text-xs transition-colors border border-gray-700 hover:border-emerald-600">
+                            <span x-text="sug.name"></span>
+                            <span class="text-gray-500 ml-1" x-text="'(' + sug.stats.total + ' ofertas)'"></span>
+                        </button>
+                    </template>
+                </div>
+            </div>
+        </template>
+
+        <!-- Connection status -->
+        <template x-if="connectionStatus">
+            <div class="mt-3 p-3 rounded-lg text-sm" :class="connectionStatus.ok ? 'bg-emerald-900/20 text-emerald-400 border border-emerald-800' : 'bg-red-900/20 text-red-400 border border-red-800'">
+                <span x-text="connectionStatus.message"></span>
+            </div>
+        </template>
+    </div>
+
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6">
+        <h3 class="text-lg font-semibold text-white mb-2">Armazenamento dos perfis</h3>
+        <p class="text-xs text-gray-500 mb-3">O banco acima é a fonte compartilhada de ofertas ADEM. Dados de perfil, matches e candidaturas ficam em arquivos isolados por perfil.</p>
+        <template x-if="profileStores.length"><div class="space-y-2"><template x-for="p in profileStores" :key="p.id"><div class="bg-gray-800 rounded p-3 text-sm"><span class="text-white" x-text="p.name"></span><span class="text-emerald-400 ml-2" x-show="p.id===activeProfile">Ativo</span><p class="text-xs text-gray-500 font-mono" x-text="p.path"></p></div></template></div></template>
+        <template x-if="!profileStores.length"><p class="text-sm text-gray-500">Ainda não há perfis nomeados. Crie um pela aba Perfil.</p></template>
+    </div>
+
+    <!-- Current database info -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6">
+        <h3 class="text-lg font-semibold text-white mb-4">Banco de Dados Atual</h3>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            <div>
+                <label class="block text-xs text-gray-500 mb-1">Caminho do arquivo</label>
+                <input type="text" x-model="dbPath" readonly class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-400 font-mono">
+            </div>
+            <div>
+                <label class="block text-xs text-gray-500 mb-1">Integridade</label>
+                <div class="flex items-center gap-2 mt-2">
+                    <span class="px-2 py-1 rounded-full text-xs font-medium" :class="integrity === 'ok' ? 'bg-emerald-900/30 text-emerald-400' : 'bg-red-900/30 text-red-400'" x-text="integrity === 'ok' ? '✓ Íntegro' : integrity"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Stats -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div class="bg-gray-800 rounded-lg p-3 text-center">
+                <p class="text-xs text-gray-500 mb-1">Total</p>
+                <p class="text-xl font-bold text-white" x-text="stats.total or '—'"></p>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-3 text-center">
+                <p class="text-xs text-gray-500 mb-1">Ativas</p>
+                <p class="text-xl font-bold text-emerald-400" x-text="stats.active or '—'"></p>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-3 text-center">
+                <p class="text-xs text-gray-500 mb-1">Com detalhes</p>
+                <p class="text-xl font-bold text-blue-400" x-text="stats.with_details or '—'"></p>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-3 text-center">
+                <p class="text-xs text-gray-500 mb-1">Scores</p>
+                <p class="text-xl font-bold text-purple-400" x-text="stats.scores or '—'"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Backup & restore -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6">
+        <h3 class="text-lg font-semibold text-white mb-4">Backup e Restauração</h3>
+
+        <div class="flex gap-3 mb-4">
+            <button @click="createBackup()" :disabled="creating" class="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors">
+                <span x-show="!creating">Criar Backup</span>
+                <span x-show="creating">Criando...</span>
+            </button>
+            <button @click="confirmReset()" class="bg-gray-800 hover:bg-gray-700 text-gray-300 px-4 py-2 rounded-lg text-sm transition-colors">
+                Resetar para Padrão
+            </button>
+        </div>
+
+        <!-- Backup list -->
+        <template x-if="backups.length > 0">
+            <div>
+                <h4 class="text-sm font-semibold text-gray-300 mb-2">Backups existentes</h4>
+                <div class="space-y-2">
+                    <template x-for="(backup, i) in backups" :key="i">
+                        <div class="flex items-center justify-between bg-gray-800 rounded-lg px-4 py-3">
+                            <div>
+                                <p class="text-sm text-white font-mono" x-text="backup.name"></p>
+                                <p class="text-xs text-gray-500" x-text="backup.size + ' • ' + backup.date"></p>
+                            </div>
+                            <button @click="restoreBackup(backup)" class="bg-blue-900/30 hover:bg-blue-900/50 text-blue-400 px-3 py-1 rounded-lg text-xs transition-colors">Restaurar</button>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <!-- Schema info -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-6">
+        <h3 class="text-lg font-semibold text-white mb-4">Schema do Banco</h3>
+        <template x-if="tables.length > 0">
+            <div class="space-y-2">
+                <template x-for="table in tables" :key="table.name">
+                    <details class="bg-gray-800 rounded-lg overflow-hidden">
+                        <summary class="px-4 py-3 cursor-pointer text-sm font-medium text-white hover:bg-gray-700/50 transition-colors">
+                            <span x-text="table.name + ' (' + table.columns.length + ' colunas)'"></span>
+                        </summary>
+                        <div class="px-4 pb-3">
+                            <table class="w-full text-xs">
+                                <thead>
+                                    <tr class="text-gray-500 border-b border-gray-700">
+                                        <th class="text-left py-1 px-2">Nome</th>
+                                        <th class="text-left py-1 px-2">Tipo</th>
+                                        <th class="text-left py-1 px-2">NotNull</th>
+                                        <th class="text-left py-1 px-2">Default</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template x-for="col in table.columns" :key="col.name">
+                                        <tr class="border-b border-gray-800/50">
+                                            <td class="py-1 px-2 font-mono text-emerald-400" x-text="col.name"></td>
+                                            <td class="py-1 px-2 text-gray-400" x-text="col.type or 'TEXT'"></td>
+                                            <td class="py-1 px-2 text-gray-500" x-text="col.notnull ? '✓' : ''"></td>
+                                            <td class="py-1 px-2 text-gray-600" x-text="col.dflt_value ?? ''"></td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                </template>
+            </div>
+        </template>
+    </div>
+
+    <!-- Loading -->
+    <template x-if="loading">
+        <div class="flex items-center justify-center py-20">
+            <div class="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+        </div>
+    </template>
+
+    <!-- Reset confirmation modal -->
+    <template x-if="showResetModal">
+        <div class="fixed inset-0 bg-black/60 flex items-center justify-center z-50" @click.self="showResetModal = false">
+            <div class="bg-gray-900 border border-gray-700 rounded-xl p-6 max-w-md w-full mx-4">
+                <h3 class="text-lg font-semibold text-white mb-3">Confirmar Reset</h3>
+                <p class="text-sm text-gray-400 mb-4">O banco será restaurado do backup mais recente. Todas as alterações não salvas serão perdidas.</p>
+                <div class="flex gap-3 justify-end">
+                    <button @click="showResetModal = false" class="bg-gray-800 hover:bg-gray-700 text-gray-300 px-4 py-2 rounded-lg text-sm transition-colors">Cancelar</button>
+                    <button @click="resetDatabase()" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors">Confirmar Reset</button>
+                </div>
+            </div>
+        </div>
+    </template>
+</div>
+
+{% raw %}<script>
+function dbPage() {
+    return {
+        dbPath: '',
+        integrity: 'checking',
+        stats: {},
+        backups: [],
+        tables: [],
+        loading: true,
+        creating: false,
+        showResetModal: false,
+
+        // Database selector state
+        selectedPath: '',
+        connecting: false,
+        connectionStatus: null,
+        suggestions: [
+            { path: '~/adem_jobs.sqlite3', name: 'adem_jobs (raiz)', stats: {} },
+            { path: '{{ PROJECT_ROOT }}/data/adem_jobs.sqlite3', name: 'data/adem_jobs.sqlite3', stats: {} },
+        ],
+        profileStores: [], activeProfile: 'default',
+
+        async init() {
+            await Promise.all([this.loadInfo(), this.loadBackups()]);
+            // Pre-fill with current path if it matches a suggestion
+            if (this.dbPath) {
+                for (const sug of this.suggestions) {
+                    if (sug.path.includes(this.dbPath.split('/').pop())) {
+                        this.selectedPath = sug.path;
+                        break;
+                    }
+                }
+            }
+        },
+
+        async loadBackups() {
+            try {
+                const res = await fetch('/api/db/backups');
+                if (res.ok) {
+                    const data = await res.json();
+                    this.backups = data.backups || [];
+                }
+            } catch (e) {
+                console.error('Failed to load backups:', e);
+            }
+        },
+
+        async loadInfo() {
+            this.loading = true;
+            try {
+                const res = await fetch('/api/db/info');
+                if (res.ok) {
+                    const data = await res.json();
+                    this.dbPath = data.path || '';
+                    this.integrity = data.integrity || 'unknown';
+                    this.stats = data.stats || {};
+                    this.tables = data.tables || [];
+                    this.profileStores = data.profile_stores || []; this.activeProfile = data.active_profile || 'default';
+                }
+            } catch (e) {
+                console.error('Failed to load DB info:', e);
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        async selectDatabase() {
+            if (!this.selectedPath.trim()) {
+                this.connectionStatus = { ok: false, message: 'Informe o caminho do banco de dados.' };
+                return;
+            }
+            this.connecting = true;
+            this.connectionStatus = null;
+            try {
+                const res = await fetch('/api/db/select', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ path: this.selectedPath.trim() }),
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    this.connectionStatus = { ok: true, message: data.message || 'Banco conectado com sucesso!' };
+                    // Reload info with new database
+                    await this.loadInfo();
+                } else {
+                    const err = await res.json().catch(() => ({ error: 'Erro desconhecido' }));
+                    this.connectionStatus = { ok: false, message: err.error || 'Falha ao conectar banco.' };
+                }
+            } catch (e) {
+                this.connectionStatus = { ok: false, message: 'Erro de conexão: ' + e.message };
+            } finally {
+                this.connecting = false;
+            }
+        },
+
+        async createBackup() {
+            this.creating = true;
+            try {
+                const res = await fetch('/api/db/backup', { method: 'POST' });
+                if (res.ok) {
+                    alert('Backup criado com sucesso!');
+                    await this.loadInfo();
+                } else {
+                    alert('Erro ao criar backup');
+                }
+            } catch (e) {
+                alert('Erro: ' + e.message);
+            } finally {
+                this.creating = false;
+            }
+        },
+
+        confirmReset() {
+            this.showResetModal = true;
+        },
+
+        async resetDatabase() {
+            this.showResetModal = false;
+            try {
+                const res = await fetch('/api/db/reset', { method: 'POST' });
+                if (res.ok) {
+                    alert('Banco restaurado com sucesso!');
+                    await this.loadInfo();
+                } else {
+                    alert('Erro ao resetar banco');
+                }
+            } catch (e) {
+                alert('Erro: ' + e.message);
+            }
+        },
+
+        async restoreBackup(backup) {
+            if (!confirm('Restaurar de ' + backup.name + '?')) return;
+            try {
+                const res = await fetch('/api/db/restore', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: backup.name }),
+                });
+                if (res.ok) {
+                    alert('Backup restaurado com sucesso!');
+                    await this.loadInfo();
+                } else {
+                    alert('Erro ao restaurar backup');
+                }
+            } catch (e) {
+                alert('Erro: ' + e.message);
+            }
+        },
+    };
+}
+</script>{% endraw %}
+{% endblock %}

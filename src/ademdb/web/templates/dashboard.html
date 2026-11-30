@@ -1,0 +1,354 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — ADEMDB{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div x-data="dashboard()" x-init="init()">
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 mb-6 flex items-center gap-3">
+        <label class="text-sm text-gray-300">Perfil ativo</label>
+        <select x-model="activeProfile" @change="setActiveProfile()" class="bg-gray-800 border border-gray-700 rounded px-3 py-2 text-sm text-white">
+            <option value="default">Perfil atual</option>
+            <template x-for="p in profiles" :key="p.id"><option :value="p.id" x-text="p.name"></option></template>
+        </select>
+        <span class="text-xs text-gray-500" x-text="matchMessage"></span>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+        <div class="bg-gray-900 border border-emerald-900 rounded-xl p-4"><p class="text-xs text-gray-500">Matches do perfil ativo</p><p class="text-2xl text-emerald-300 font-bold" x-text="profileMatches"></p><p class="text-xs text-gray-500" x-text="matchMessage"></p></div>
+        <div class="bg-gray-900 border border-blue-900 rounded-xl p-4"><p class="text-xs text-gray-500">Oportunidades salvas neste perfil</p><p class="text-2xl text-blue-300 font-bold" x-text="profileApplications"></p><p class="text-xs text-gray-500">Candidaturas e documentos ficam isolados por perfil.</p></div>
+    </div>
+    <!-- Status cards -->
+    <div x-show="activeProfile === 'default'" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+            <div class="flex items-center justify-between mb-3">
+                <span class="text-gray-400 text-sm">Ofertas Ativas</span>
+                <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+            </div>
+            <p class="text-3xl font-bold text-white" x-text="status.total_offers || '—'"></p>
+            <p class="text-xs text-gray-500 mt-1">No banco de dados</p>
+        </div>
+
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+            <div class="flex items-center justify-between mb-3">
+                <span class="text-gray-400 text-sm">Com Detalhes</span>
+                <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </div>
+            <p class="text-3xl font-bold text-emerald-400" x-text="status.with_details || '—'"></p>
+            <p class="text-xs text-gray-500 mt-1" x-text="'de ' + (status.total_offers || 0) + ' ofertas'"></p>
+        </div>
+
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+            <div class="flex items-center justify-between mb-3">
+                <span class="text-gray-400 text-sm">Scores Salvos</span>
+                <svg class="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
+            </div>
+            <p class="text-3xl font-bold text-purple-400" x-text="status.scores_saved || '—'"></p>
+            <p class="text-xs text-gray-500 mt-1">Ofertas avaliadas</p>
+        </div>
+
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+            <div class="flex items-center justify-between mb-3">
+                <span class="text-gray-400 text-sm">Notificadas</span>
+                <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+            </div>
+            <p class="text-3xl font-bold text-amber-400" x-text="status.notified || '—'"></p>
+            <p class="text-xs text-gray-500 mt-1">Enviadas via Telegram</p>
+        </div>
+    </div>
+
+    <!-- Score averages -->
+    <template x-if="status.career_score_avg !== undefined && activeProfile === 'default'">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+            <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+                <h3 class="text-lg font-semibold text-white mb-3">Média Score de Carreira</h3>
+                <div class="flex items-center gap-4">
+                    <div class="text-4xl font-bold text-emerald-400" x-text="status.career_score_avg"></div>
+                    <div class="flex-1">
+                        <div class="w-full bg-gray-800 rounded-full h-3">
+                            <div class="bg-emerald-500 h-3 rounded-full transition-all duration-500" :style="'width: ' + ((status.career_score_avg / 9) * 100) + '%'"></div>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-2" x-text="'Range: ' + (status.career_score_min || 0) + ' — ' + (status.career_score_max || 100)"></p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+                <h3 class="text-lg font-semibold text-white mb-3">Média Score de Emprego</h3>
+                <div class="flex items-center gap-4">
+                    <div class="text-4xl font-bold text-blue-400" x-text="status.job_score_avg"></div>
+                    <div class="flex-1">
+                        <div class="w-full bg-gray-800 rounded-full h-3">
+                            <div class="bg-blue-500 h-3 rounded-full transition-all duration-500" :style="'width: ' + ((status.job_score_avg / 9) * 100) + '%'"></div>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-2" x-text="'Range: ' + (status.job_score_min || 0) + ' — ' + (status.job_score_max || 100)"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- Charts -->
+    <div x-show="activeProfile === 'default'" class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        <!-- Career score distribution -->
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+            <h3 class="text-lg font-semibold text-white mb-4">Distribuição — Score de Carreira</h3>
+            <template x-if="distribution.career && Object.keys(distribution.career).length > 0">
+                <div class="space-y-2">
+                    {% raw %}<template x-for="[score, count] in Object.entries(distribution.career).sort((a,b) => a[0]-b[0])" :key="score">
+                        <div class="flex items-center gap-3">
+                            <span class="text-sm text-gray-400 w-6 text-right" x-text="score"></span>
+                            <div class="flex-1 bg-gray-800 rounded-full h-5 overflow-hidden">
+                                <div class="h-full bg-emerald-600 rounded-full transition-all duration-700 flex items-center justify-end pr-2" :style="'width: ' + (count / Math.max(...Object.values(distribution.career)) * 100) + '%'">
+                                    <span class="text-xs text-white font-medium" x-text="count"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </template>{% endraw %}
+                </div>
+            </template>
+            <template x-if="!distribution.career || Object.keys(distribution.career).length === 0">
+                <p class="text-gray-500 text-sm">Nenhum score disponível</p>
+            </template>
+        </div>
+
+        <!-- Job score distribution -->
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+            <h3 class="text-lg font-semibold text-white mb-4">Distribuição — Score de Emprego</h3>
+            <template x-if="distribution.job && Object.keys(distribution.job).length > 0">
+                <div class="space-y-2">
+                    {% raw %}<template x-for="[score, count] in Object.entries(distribution.job).sort((a,b) => a[0]-b[0])" :key="score">
+                        <div class="flex items-center gap-3">
+                            <span class="text-sm text-gray-400 w-6 text-right" x-text="score"></span>
+                            <div class="flex-1 bg-gray-800 rounded-full h-5 overflow-hidden">
+                                <div class="h-full bg-blue-600 rounded-full transition-all duration-700 flex items-center justify-end pr-2" :style="'width: ' + (count / Math.max(...Object.values(distribution.job)) * 100) + '%'">
+                                    <span class="text-xs text-white font-medium" x-text="count"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </template>{% endraw %}
+                </div>
+            </template>
+            <template x-if="!distribution.job || Object.keys(distribution.job).length === 0">
+                <p class="text-gray-500 text-sm">Nenhum score disponível</p>
+            </template>
+        </div>
+    </div>
+
+    <!-- Top offers -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 mb-8">
+        <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-semibold text-white" x-text="activeProfile === 'default' ? 'Top 10 Ofertas por Score compartilhado' : 'Top 10 Matches do Perfil'">Top 10 Ofertas por Score compartilhado</h3>
+            <a href="/offers" class="text-emerald-400 hover:text-emerald-300 text-sm">Ver todas →</a>
+        </div>
+        <template x-if="topOffers.length > 0">
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-gray-400 border-b border-gray-800">
+                            <th class="text-left py-2 px-3">Ref</th>
+                            <th class="text-left py-2 px-3">Título</th>
+                            <th x-show="activeProfile === 'default'" class="text-right py-2 px-3">Carreira</th>
+                            <th x-show="activeProfile === 'default'" class="text-right py-2 px-3">Emprego</th>
+                            <th class="text-right py-2 px-3" x-text="activeProfile === 'default' ? 'Total' : 'Termos coincidentes'"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="offer in topOffers" :key="offer.ref">
+                            <tr class="border-b border-gray-800/50 hover:bg-gray-800/50 transition-colors">
+                                <td class="py-2 px-3 text-emerald-400 font-mono" x-text="offer.ref"></td>
+                                <td class="py-2 px-3 text-white" x-text="offer.title || '—'"></td>
+                                <td x-show="activeProfile === 'default'" class="py-2 px-3 text-right" :class="offer.career_score >= 7 ? 'text-emerald-400' : offer.career_score >= 5 ? 'text-yellow-400' : 'text-red-400'" x-text="offer.career_score ?? '—'"></td>
+                                <td x-show="activeProfile === 'default'" class="py-2 px-3 text-right" :class="offer.job_score >= 7 ? 'text-blue-400' : offer.job_score >= 5 ? 'text-yellow-400' : 'text-red-400'" x-text="offer.job_score ?? '—'"></td>
+                                <td class="py-2 px-3 text-right font-bold" :class="offer.combined_score >= 14 ? 'text-emerald-400' : offer.combined_score >= 10 ? 'text-yellow-400' : 'text-red-400'" x-text="offer.combined_score ?? '—'"></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </template>
+        <template x-if="topOffers.length === 0 && !topOffersLoaded">
+            <p class="text-gray-500 text-sm py-4">Carregando ofertas...</p>
+        </template>
+        <template x-if="topOffers.length === 0 && topOffersLoaded">
+            <p class="text-gray-500 text-sm py-4" x-text="topOffersError || 'Nenhuma oferta corresponde ao perfil selecionado.'"></p>
+        </template>
+    </div>
+
+    <!-- Quick actions -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <a href="/offers" class="bg-gray-900 border border-gray-800 rounded-xl p-5 hover:border-emerald-600 transition-colors group">
+            <svg class="w-8 h-8 text-emerald-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            <h3 class="text-white font-semibold mb-1">Pesquisar Ofertas</h3>
+            <p class="text-gray-500 text-sm">Buscar e filtrar vagas disponíveis</p>
+        </a>
+
+        <a href="/profile" class="bg-gray-900 border border-gray-800 rounded-xl p-5 hover:border-emerald-600 transition-colors group">
+            <svg class="w-8 h-8 text-purple-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+            <h3 class="text-white font-semibold mb-1">Editar Perfil</h3>
+            <p class="text-gray-500 text-sm">Gerenciar CV e dados profissionais</p>
+        </a>
+
+        <button x-show="activeProfile !== 'default'" @click="refreshProfileMatches()" :disabled="matchLoading" class="bg-gray-900 border border-emerald-900 rounded-xl p-5 hover:border-emerald-600 transition-colors group text-left">
+            <h3 class="text-white font-semibold mb-1" x-text="matchLoading ? 'Atualizando matching…' : 'Atualizar matching do perfil'">Atualizar matching do perfil</h3>
+            <p class="text-gray-500 text-sm" x-text="matchActionMessage || 'Comparar competências com as ofertas ADEM'">Comparar competências com as ofertas ADEM</p>
+        </button>
+        <button x-show="activeProfile === 'default'" @click="startScoring()" :disabled="task.running" class="bg-gray-900 border border-gray-800 rounded-xl p-5 hover:border-emerald-600 transition-colors group text-left">
+            <svg class="w-8 h-8 text-amber-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            <h3 class="text-white font-semibold mb-1">Executar Scoring</h3>
+            <p class="text-gray-500 text-sm" x-text="task.running ? 'Processando...' : 'Avaliar novas ofertas'"></p>
+        </button>
+    </div>
+
+    <!-- Task progress modal -->
+    <template x-if="task.running || task.completed">
+        <div class="fixed inset-0 bg-black/60 flex items-center justify-center z-50" {% raw %}@click.self="task = { running: false, type: null, progress: 0, total: 0, message: '', error: null, completed: false }"{% endraw %}>
+            <div class="bg-gray-900 border border-gray-700 rounded-xl p-6 max-w-md w-full mx-4">
+                <h3 class="text-lg font-semibold text-white mb-4" x-text="task.message || 'Processando...'"></h3>
+                <template x-if="task.total > 0">
+                    <div class="mb-4">
+                        <div class="flex justify-between text-sm text-gray-400 mb-2">
+                            <span>Progresso</span>
+                            <span x-text="Math.round((task.progress / task.total) * 100) + '%'"></span>
+                        </div>
+                        <div class="w-full bg-gray-800 rounded-full h-3">
+                            <div class="bg-emerald-500 h-3 rounded-full transition-all duration-300" :style="'width: ' + Math.min(100, (task.progress / task.total) * 100) + '%'"></div>
+                        </div>
+                    </div>
+                </template>
+                <template x-if="task.error">
+                    <p class="text-red-400 text-sm bg-red-900/20 rounded-lg p-3" x-text="'Erro: ' + task.error"></p>
+                </template>
+                <template x-if="task.completed && !task.error">
+                    <div class="flex items-center gap-2 text-emerald-400">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span class="font-medium">Concluído!</span>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </template>
+</div>
+
+{% raw %}<script>
+function dashboard() {
+    return {
+        status: {},
+        distribution: { career: {}, job: {} },
+        topOffers: [],
+        profiles: [], activeProfile: 'default', matchMessage: '', profileMatches: '—', profileApplications: '—', matchLoading: false, matchActionMessage: '', topOffersLoaded: false, topOffersError: '',
+        task: { running: false, type: null, progress: 0, total: 0, message: '', error: null, completed: false },
+
+        async init() {
+            const registry = await fetch('/api/profiles').then(r=>r.json()).catch(()=>({profiles:[],active:'default'}));
+            this.profiles=registry.profiles||[]; this.activeProfile=registry.active||'default';
+            await this.loadStatus();
+            await this.loadDistribution();
+            await this.loadTopOffers();
+            // Poll for task completion
+            setInterval(() => this.checkTask(), 2000);
+        },
+
+        async loadStatus() {
+            try {
+                const res = await fetch('/api/status');
+                this.status = await res.json();
+            } catch (e) {
+                console.error('Failed to load status:', e);
+            }
+        },
+
+        async loadDistribution() {
+            try {
+                const res = await fetch('/api/scores/distribution');
+                const data = await res.json();
+                this.distribution.career = data.career_distribution || {};
+                this.distribution.job = data.job_distribution || {};
+            } catch (e) {
+                console.error('Failed to load distribution:', e);
+            }
+        },
+
+        async loadTopOffers() {
+            this.topOffersLoaded = false; this.topOffersError = '';
+            try {
+                if (this.activeProfile !== 'default') {
+                    const r=await fetch(`/api/profile/matches?limit=10&profile_id=${encodeURIComponent(this.activeProfile)}`); const d=await r.json();
+                    if(!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+                    this.topOffers=(d.matches||[]).map(m=>({...m,combined_score:m.match_score}));
+                    this.profileMatches=d.total_matches ?? 0; this.matchMessage=d.profile+' — matching textual no banco compartilhado';
+                    const ar=await fetch('/api/profile/applications'); const ad=await ar.json();
+                    if(!ar.ok) throw new Error(ad.error || `HTTP ${ar.status}`);
+                    this.profileApplications=(ad.applications||[]).length; return;
+                }
+                this.profileMatches='—'; this.profileApplications='—'; this.matchMessage='Crie um perfil nomeado para matches e métricas isolados.';
+                const res = await fetch('/api/offers?page=1&per_page=10&sort_by=&sort_order=desc');
+                const data = await res.json();
+                if(!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+                // Sort by combined score descending
+                this.topOffers = (data.offers || [])
+                    .filter(o => o.combined_score !== undefined)
+                    .sort((a, b) => (b.combined_score || 0) - (a.combined_score || 0))
+                    .slice(0, 10);
+            } catch (e) {
+                console.error('Failed to load top offers:', e);
+                this.topOffers=[]; this.topOffersError=`Não foi possível carregar ofertas: ${e.message}`;
+            } finally {
+                this.topOffersLoaded=true;
+            }
+        },
+
+        async setActiveProfile() {
+            const r=await fetch('/api/profiles/active',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:this.activeProfile})});
+            if(!r.ok){alert('Falha ao selecionar perfil');return;}
+            await this.loadTopOffers();
+        },
+
+        async refreshProfileMatches() {
+            this.matchLoading = true; this.matchActionMessage = 'Calculando matches lexicais para o perfil ativo…';
+            try {
+                const res = await fetch(`/api/profile/matches?limit=10&profile_id=${encodeURIComponent(this.activeProfile)}`, { method: 'POST' });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || data.message || `HTTP ${res.status}`);
+                this.topOffers = (data.matches || []).map(m => ({ ...m, combined_score: m.match_score }));
+                this.profileMatches = data.total_matches ?? 0;
+                this.matchMessage = `${data.profile} — matching lexical no banco compartilhado`;
+                this.matchActionMessage = `${data.total_matches ?? 0} matches calculados. Scoring por IA isolado ainda não está implementado.`;
+            } catch (e) {
+                this.matchActionMessage = `Falha ao atualizar matching: ${e.message}`;
+            } finally { this.matchLoading = false; }
+        },
+
+        async startScoring() {
+            try {
+                const res = await fetch('/api/tasks/scoring', { method: 'POST' });
+                if (res.status === 409) {
+                    alert('Uma tarefa já está em execução');
+                    return;
+                }
+                this.task = { running: true, type: 'scoring', progress: 0, total: 0, message: 'Iniciando scoring...', error: null, completed: false };
+            } catch (e) {
+                alert('Erro ao iniciar scoring: ' + e.message);
+            }
+        },
+
+        async checkTask() {
+            if (!this.task.running && !this.task.completed) return;
+            try {
+                const res = await fetch('/api/tasks/status');
+                const data = await res.json();
+                this.task = { ...this.task, ...data };
+                if (data.completed) {
+                    // Reload data after task completes
+                    setTimeout(async () => {
+                        await this.loadStatus();
+                        await this.loadDistribution();
+                        await this.loadTopOffers();
+                    }, 500);
+                }
+            } catch (e) {}
+        }
+    };
+}
+</script>{% endraw %}
+{% endblock %}

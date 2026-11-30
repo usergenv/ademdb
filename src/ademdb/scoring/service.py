@@ -37,19 +37,31 @@ def _parse_response(raw, expected_refs):
             raise ValueError("Resultado inválido: esperado objeto JSON.")
 
         ref = str(item.get("ref", "")).strip()
-        score = item.get("score")
+        career_score = item.get("career_score")
+        job_score = item.get("job_score")
 
         if not ref or ref not in expected_refs:
             raise ValueError(f"Referência inesperada na resposta: {ref!r}")
         if ref in parsed:
             raise ValueError(f"Referência duplicada na resposta: {ref}")
-        if isinstance(score, bool) or not isinstance(score, int) or not 0 <= score <= 10:
-            raise ValueError(f"Nota inválida para {ref}: {score!r}")
+
+        for field, score in (
+            ("career_score", career_score),
+            ("job_score", job_score),
+        ):
+            if (
+                isinstance(score, bool)
+                or not isinstance(score, int)
+                or not 0 <= score <= 10
+            ):
+                raise ValueError(f"Nota {field} inválida para {ref}: {score!r}")
 
         for field in ("reason", "key_requirements", "barriers"):
             if not isinstance(item.get(field), str):
                 raise ValueError(f"Campo {field!r} inválido para {ref}")
 
+        # Compatibilidade com código antigo que ainda lê "score".
+        item["score"] = career_score
         parsed[ref] = item
 
     missing = expected_refs - parsed.keys()

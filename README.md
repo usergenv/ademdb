@@ -4,18 +4,115 @@ A local job-search platform for collecting public job listings from the ADEM Lux
 
 Uma plataforma local para coletar ofertas públicas de emprego do portal ADEM Luxembourg, armazená-las em SQLite e preparar candidaturas com assistência de IA local.
 
+## Getting Started / Primeiros Passos
+
+### 1. Install dependencies
+
+```bash
+cd ademdb_upstream_review
+python -m venv .venv
+source .venv/bin/activate
+pip install -e '.[ai,dev]'
+```
+
+### 2. Configure environment
+
+```bash
+cp .env.example .env
+# Edit .env with your Telegram bot token and chat ID
+# Ensure LM Studio is running at http://127.0.0.1:1234/v1
+```
+
+### 3. Import your CV (one-time)
+
+Place your master CV as `data/private/master_cv.pdf` or `data/private/master_cv.docx`, then generate the candidate profile:
+
+```bash
+PYTHONPATH=src python -c "
+from ademdb.profile.cv_import import import_cv
+import_cv('data/private/master_cv.pdf', 'data/private/candidate_profile.txt')
+"
+```
+
+### 4. Collect job listings (one-time or periodic)
+
+```bash
+# First run: limit details to avoid long downloads
+PYTHONPATH=src python adem_scraper.py --limit 50 --delay 0.5
+
+# Full run: download all remaining details
+PYTHONPATH=src python adem_scraper.py --delay 0.5
+```
+
+### 5. Score offers (one-time, then incremental)
+
+```bash
+# Run scoring — saves to data/qwen_scores.json
+# Subsequent runs only score new offers with details
+PYTHONPATH=src python -m ademdb.scoring.service
+```
+
+This scores all offers that have `detail_json` filled (>50 chars). With the available scored offers, the ranking is ready.
+
+### 6. Preview top offers via Telegram
+
+```bash
+# Preview top 10 offers (no messages sent)
+PYTHONPATH=src python -m ademdb.notifications.telegram_legacy notify --top 10
+```
+
+This generates CV, motivation letter, combined PDF, and email draft for each offer, then sends them to your Telegram chat with inline copy buttons.
+
+### 7. Run tests
+
+```bash
+PYTHONPATH=src pytest -v --tb=short
+```
+
+---
+
+## Telegram Commands / Comandos do Telegram
+
+The Telegram bot supports these commands and inline buttons:
+
+| Command | Description |
+|---------|-------------|
+| `/notify --top N` | Send top N offers via Telegram (default: 5) |
+| `/enviados` | List submitted applications |
+| `/submit <REF>` | Mark application as submitted |
+| `/undo <REF>` | Undo submitted status |
+| `/status` | Show project status summary |
+
+### Inline buttons on notification messages
+
+Each notification message includes:
+- **📋 Copy subject** — copies the email subject to clipboard (Telegram copyText)
+- **📋 Copy email body** — copies the email body (if ≤256 chars)
+- **📋 Copy recipient** — copies the application email address
+- **🔗 Open application** — opens the offer URL in browser
+- **✅ Mark as sent** / **↩️ Undo sent** — updates database and Telegram message
+
+### Workflow
+
+1. Run `notify --top N` to receive offers in Telegram
+2. Copy subject, body, and recipient using inline buttons
+3. Attach the combined PDF (CV + motivation letter) to your email
+4. Send the email manually to the employer
+5. Press **✅ Mark as sent** in Telegram to record the submission
+6. Use `/enviados` to see all submitted applications
+
 ## Project status / Estado do projeto
 
-**Current checkpoint:** `96ffc63` — `Add profile, application and legacy scraper workflows`
+**Current checkpoint:** 2026-11-30 — Web app + Fase H validation complete
 
-The project currently includes the legacy-compatible scraper, SQLite database layer, job scoring modules, LM Studio integration, private profile/CV processing, application document generation, and Telegram notification workflows.
+The project includes the legacy-compatible scraper, SQLite database layer, job scoring modules, LM Studio integration, private profile/CV processing, application document generation, Telegram notification workflows, and a full web application with 8 pages and 28+ API endpoints. The automated test suite passes.
 
 O projeto já inclui o scraper compatível com o sistema legado, banco SQLite, módulos de scoring de vagas, integração LM Studio, processamento privado de perfil/CV, geração de documentos de candidatura e fluxos de notificação Telegram.
 
 ### Implemented / Implementado
 
 - ADEM job listing scraper and detail scraper.
-- Local SQLite database with offer tracking.
+- Local SQLite database with offer tracking (sample offers).
 - Offer activation/deactivation and update handling.
 - Job scoring and candidate selection modules.
 - LM Studio provider compatible with the OpenAI API format.
@@ -26,7 +123,14 @@ O projeto já inclui o scraper compatível com o sistema legado, banco SQLite, m
 - Combining application documents into a single PDF.
 - Telegram notification workflow with application-related commands.
 - Local email subject and body draft generation module.
-- Fictional PDF fixtures and automated tests.
+- Humanizer module for motivation letters and email drafts.
+- **Web application** with 8 pages, 28+ API endpoints, dark theme UI.
+- **AI provider configuration page** (LM Studio / Gemini / Anthropic).
+- **Applications generation flow** (CV → letter → email via web API).
+- Score enrichment in offers API and detail pages.
+- Activity log with filters and JSON export.
+- Database backup/restore/reset functionality.
+- Fictional PDF fixtures and 46 automated tests (all passing).
 
 ### In progress / Em desenvolvimento
 
@@ -101,21 +205,36 @@ ADEMDB
 │   │   └── service.py
 │   ├── notifications/
 │   │   └── telegram_legacy.py
-│   └── writing/
-│       └── email_draft.py
+│   ├── writing/
+│   │   └── email_draft.py
+│   └── web/
+│       ├── app.py          # FastAPI application (28+ routes)
+│       └── templates/      # Jinja2 HTML templates (11 pages)
 ├── tests/
 │   ├── ai/
-│   └── fixtures/
+│   ├── core/
+│   ├── notifications/
+│   ├── scoring/
+│   ├── scraper/
+│   ├── fixtures/
+│   ├── test_e2e.py
+│   └── test_pdf_combining.py
+├── data/
+│   ├── adem_jobs.sqlite3   # Main database
+│   ├── qwen_scores.json    # Scoring output (sample scores)
+│   ├── private/            # Candidate profile & master CV
+│   └── applications/       # Generated application documents
 ├── apps/
 │   ├── desktop/
 │   └── android/
 ├── services/
 │   └── api/
 ├── adem_scraper.py
-└── adem_notify.py
+├── adem_notify.py
+└── README.md
 ```
 
-The current implementation is based on the existing Python application and legacy-compatible modules. Desktop, Android and API directories are reserved for future development.
+The current implementation includes the legacy-compatible scraper, SQLite database layer, job scoring modules, LM Studio integration, private profile/CV processing, application document generation, Telegram notification workflows, and a full web application with FastAPI + Jinja2.
 
 A implementação atual é baseada no aplicativo Python existente e em módulos compatíveis com o sistema legado. Os diretórios Desktop, Android e API estão reservados para desenvolvimento futuro.
 
@@ -316,9 +435,9 @@ O módulo está implementado e testado. A integração no fluxo completo de cand
 
 ## Telegram notifications / Notificações Telegram
 
-The optional `adem_notify.py` script supports previewing offers and the legacy Telegram notification workflow.
+The `telegram_legacy.py` module provides the complete Telegram notification workflow, now powered by `qwen_scores.json` for ranking.
 
-O script opcional `adem_notify.py` permite pré-visualizar ofertas e utilizar o fluxo legado de notificações Telegram.
+O módulo `telegram_legacy.py` fornece o fluxo completo de notificações Telegram, agora alimentado por `qwen_scores.json` para ranking.
 
 ### Configuration / Configuração
 
@@ -336,33 +455,23 @@ Keep `.env` private. It is ignored by Git.
 
 Mantenha o `.env` privado. Ele é ignorado pelo Git.
 
-### Preview offers / Pré-visualizar ofertas
+### How ranking works / Como funciona o ranking
 
-Preview up to 10 pending offers without sending messages:
+The notifier reads scores from `data/qwen_scores.json` (primary) or `_final_results.json` (fallback). Offers are ranked by `career_score + job_score` — the combined compatibility score.
 
-```bash
-python adem_notify.py --limit 10
-```
-
-### Filter offers / Filtrar ofertas
-
-Use `--keywords` to filter offer titles using comma-separated terms. Matching is case-insensitive; any matching term includes the offer.
-
-```bash
-python adem_notify.py --limit 10 --keywords "helpdesk,IT support,serveur,barista"
-```
+O notificador lê os scores de `data/qwen_scores.json` (primário) ou `_final_results.json` (fallback). As ofertas são ranqueadas por `career_score + job_score` — a pontuação combinada de compatibilidade.
 
 ### Send notifications / Enviar notificações
 
-Send up to 10 pending offers:
+Send up to N offers via Telegram:
 
 ```bash
-python adem_notify.py --limit 10 --send
+PYTHONPATH=src python -m ademdb.notifications.telegram_legacy notify --top 5
 ```
 
-Only use `--send` when you intend to send messages. Successfully sent offers are marked as `notified` in the local database to avoid duplicate notifications.
+Only use `--top N` when you intend to send messages. Successfully sent offers are marked as `notified` in the local database to avoid duplicate notifications.
 
-Use `--send` somente quando quiser enviar mensagens. As ofertas enviadas com sucesso são marcadas como `notified` no banco local para evitar notificações duplicadas.
+Use `--top N` somente quando quiser enviar mensagens. As ofertas enviadas com sucesso são marcadas como `notified` no banco local para evitar notificações duplicadas.
 
 The notifier does not submit job applications. It sends offer information and supports application preparation workflows.
 
@@ -412,20 +521,95 @@ The test suite covers configuration, database operations, offer handling, legacy
 
 A suíte de testes cobre configuração, operações de banco, processamento de ofertas, compatibilidade com o scraper legado, LM Studio, processamento de CV, geração de cartas de motivação, rascunhos de e-mail e combinação de PDFs.
 
+## Web Application / Aplicação Web
+
+ADEMDB includes a web-based interface for browsing offers, generating application documents, and managing your job search — all running locally.
+
+O ADEMDB inclui uma interface web para navegar ofertas, gerar documentos de candidatura e gerenciar sua busca por emprego — tudo rodando localmente.
+
+### Starting the Web App / Iniciar a Aplicação Web
+
+```bash
+cd ademdb_upstream_review
+source .venv/bin/activate
+export PYTHONPATH=src
+uvicorn ademdb.web.app:app --host 127.0.0.1 --port 8000
+```
+
+Then open **http://127.0.0.1:8000** in your browser.
+
+Depois abra **http://127.0.0.1:8000** no seu navegador.
+
+### Pages / Páginas
+
+| Page | Description |
+|------|-------------|
+| `/` | Dashboard with metrics (offers, scores, notifications) |
+| `/offers` | Paginated offer list with career/job/combined scores |
+| `/offer/{ref}` | Full offer details with score breakdown and analysis |
+| `/profile` | Professional profile view + CV upload (PDF/DOCX) |
+| `/database` | Database info, backup, restore, reset |
+| `/applications` | Generate CV, motivation letter, and email for selected offers |
+| `/statistics` | Funnel, score distributions, LM Studio & Telegram status |
+| `/activity` | System activity log with filters and JSON export |
+| `/config/providers` | Unified AI provider configuration (LM Studio / Gemini / Anthropic) |
+
+### AI Provider Configuration / Configuração de Provedores IA
+
+Before generating documents, configure your AI provider on the **Provedores IA** page (`/config/providers`) or via API:
+
+```bash
+# View current configuration
+curl http://127.0.0.1:8000/api/config/providers
+
+# Save LM Studio configuration
+curl -X POST http://127.0.0.1:8000/api/config/providers \
+  -H "Content-Type: application/json" \
+  -d '{"active_provider": "lm_studio", "lm_studio": {"base_url": "http://127.0.0.1:1234/v1", "model": "local-model"}}'
+
+# Test connection
+curl -X POST http://127.0.0.1:8000/api/config/providers/test \
+  -H "Content-Type: application/json" \
+  -d '{"provider": "lm_studio", "base_url": "http://127.0.0.1:1234/v1", "model": "local-model"}'
+```
+
+The configuration is saved to `.env` and persists across server restarts.
+
+A configuração é salva no `.env` e persiste entre reinícios do servidor.
+
+### Generating Documents via API / Gerar Documentos via API
+
+```bash
+# Generate CV, letter, and email for selected offers
+curl -X POST http://127.0.0.1:8000/api/applications/generate \
+  -H "Content-Type: application/json" \
+  -d '{"refs": ["OFFER-REF-1", "OFFER-REF-2"]}'
+
+# Download generated PDF for an offer
+curl http://127.0.0.1:8000/api/applications/download/OFFER-REF-1 -o application.pdf
+```
+
+### Health Check / Verificação de Saúde
+
+```bash
+curl http://127.0.0.1:8000/api/health
+# Returns: {"database": true, "scores": true, "lm_studio": true, "telegram": true}
+```
+
 ## Roadmap / O que falta implementar
 
 ### Next steps / Próximos passos
 
-- [ ] Integrate AI-generated email subject and body into the Telegram application workflow.
-- [ ] Add a humanizer module for motivation letters and email drafts, preserving factual accuracy.
-- [ ] Complete end-to-end job classification and profile-to-offer matching.
-- [ ] Improve candidate ranking and explain why each offer is recommended.
-- [ ] Add a clear review step before the user marks an application as submitted.
-- [ ] Improve documentation for configuration and application workflow commands.
+- [x] Integrate AI-generated email subject and body into the Telegram application workflow.
+- [x] Add a humanizer module for motivation letters and email drafts, preserving factual accuracy.
+- [ ] Complete end-to-end job classification and profile-to-offer matching (scoring done for sample offers).
+- [x] Improve candidate ranking and explain why each offer is recommended (career_score + job_score).
+- [x] Add a clear review step before the user marks an application as submitted.
+- [x] Improve documentation for configuration and application workflow commands.
 - [ ] Continue expanding automated tests for the complete application flow.
 
 - [ ] Integrar assunto e corpo de e-mail gerados por IA ao fluxo de candidatura do Telegram.
-- [ ] Implementar um módulo humanizer para cartas e e-mails, mantendo a precisão factual.
+- [x] Implementar um módulo humanizer para cartas e e-mails, mantendo a precisão factual.
 - [ ] Completar a classificação automática de vagas e o matching entre perfil e oferta.
 - [ ] Melhorar o ranking de oportunidades e explicar por que cada vaga foi recomendada.
 - [ ] Adicionar uma etapa clara de revisão antes de marcar uma candidatura como enviada.

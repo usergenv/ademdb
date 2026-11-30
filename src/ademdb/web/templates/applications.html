@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+
+{% block title %}Candidaturas — ADEMDB{% endblock %}
+{% block page_title %}Candidaturas{% endblock %}
+
+{% block content %}
+<div x-data="appsPage()" x-init="init()">
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 mb-6">
+        <h3 class="text-lg font-semibold text-white mb-3">Oportunidades salvas do perfil ativo</h3>
+        <template x-if="savedApplications.length"><div class="space-y-2">
+            <template x-for="app in savedApplications" :key="app.ref"><div class="flex items-center justify-between bg-gray-800 rounded p-3">
+                <div><a :href="'/offer/'+app.ref" class="text-emerald-300" x-text="app.title || app.ref"></a><p class="text-xs text-gray-500" x-text="'Ref: '+app.ref+' · '+({saved:'Salva',documents_generated:'Documentos gerados'}[app.profile_state] || app.profile_state)"></p></div>
+                <div class="flex items-center gap-3"><button @click="setApplicationState(app, app.profile_state==='submitted'?'documents_generated':'submitted')" class="text-xs text-amber-300" x-text="app.profile_state==='submitted'?'Desmarcar enviada':'Marcar enviada'"></button><a :href="app.url" target="_blank" class="text-blue-300 text-sm">Abrir vaga ↗</a></div>
+            </div></template>
+        </div></template>
+        <template x-if="!savedApplications.length"><p class="text-sm text-gray-500">Nenhuma oportunidade salva neste perfil. Selecione vagas abaixo e gere documentos para associá-las.</p></template>
+    </div>
+    <!-- Selection bar -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 mb-6">
+        <div class="flex items-center gap-3">
+            <button @click="startGeneration()" :disabled="selected.length === 0 || generating" class="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors">
+                Gerar Documentos (<span x-text="selected.length"></span> selecionada(s))
+            </button>
+            <span class="text-sm text-gray-500" x-text="selected.length + ' oferta(s) selecionada(s)'"></span>
+        </div>
+    </div>
+
+    <!-- Selected offers -->
+    <template x-if="selected.length > 0">
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6">
+            <h3 class="text-lg font-semibold text-white mb-4">Ofertas Selecionadas</h3>
+            <div class="space-y-2">
+                <template x-for="ref in selected" :key="ref">
+                    <div class="flex items-center justify-between bg-gray-800 rounded-lg px-4 py-3">
+                        <div>
+                            <p class="text-sm text-white font-mono" x-text="ref"></p>
+                            <p class="text-xs text-gray-500" x-text="getOfferTitle(ref)"></p>
+                        </div>
+                        <span class="px-2 py-1 rounded-full text-xs font-medium" :class="getStatusClass(ref)" x-text="getStatus(ref)"></span>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </template>
+
+    <!-- Generation progress -->
+    <template x-if="generating">
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6">
+            <h3 class="text-lg font-semibold text-white mb-4">Gerando Documentos</h3>
+            <div class="space-y-4">
+                <template x-for="(step, i) in generationSteps" :key="i">
+                    <div class="flex items-center gap-3">
+                        <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold" :class="step.status === 'done' ? 'bg-emerald-600 text-white' : step.status === 'error' ? 'bg-red-600 text-white' : 'bg-gray-700 text-gray-400'" x-text="step.status === 'pending' ? (i+1) : ''"></span>
+                        <span class="text-sm" :class="step.status === 'done' ? 'text-emerald-400' : step.status === 'error' ? 'text-red-400' : 'text-gray-400'" x-text="step.label + (step.status === 'done' ? ' ✓' : step.status === 'error' ? ' ✗' : step.status === 'running' ? '...' : '')"></span>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </template>
+
+    <!-- Generated documents -->
+    <template x-if="documents.length > 0">
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6">
+            <h3 class="text-lg font-semibold text-white mb-4">Documentos Gerados</h3>
+            <div class="space-y-3">
+                <template x-for="(doc, i) in documents" :key="i">
+                    <div class="bg-gray-800 rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <h4 class="text-sm font-semibold text-white" x-text="doc.title"></h4>
+                            <span class="px-2 py-1 rounded-full text-xs font-medium" :class="doc.status === 'ready' ? 'bg-emerald-900/30 text-emerald-400' : 'bg-yellow-900/30 text-yellow-400'" x-text="doc.status === 'ready' ? 'Pronto' : 'Pendente'"></span>
+                        </div>
+                        <p class="text-xs text-gray-500 mb-2" x-text="'Ref: ' + doc.ref"></p>
+                        <div class="flex gap-2">
+                            <button @click="previewDocument(doc)" class="bg-blue-900/30 hover:bg-blue-900/50 text-blue-400 px-3 py-1 rounded-lg text-xs transition-colors">Preview</button>
+                            <button @click="downloadDocument(doc)" :disabled="doc.status !== 'ready'" class="bg-emerald-900/30 hover:bg-emerald-900/50 disabled:opacity-30 text-emerald-400 px-3 py-1 rounded-lg text-xs transition-colors">Baixar PDF</button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </template>
+
+    <!-- Loading -->
+    <template x-if="loading">
+        <div class="flex items-center justify-center py-20">
+            <div class="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+        </div>
+    </template>
+
+    <!-- Document preview modal -->
+    <template x-if="previewDoc">
+        <div class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4" @click.self="previewDoc = null">
+            <div class="bg-gray-900 border border-gray-700 rounded-xl max-w-3xl w-full max-h-[80vh] overflow-y-auto">
+                <div class="p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-semibold text-white" x-text="previewDoc.title"></h3>
+                        <button @click="previewDoc = null" class="text-gray-400 hover:text-white">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+                    <div class="bg-gray-800 rounded-lg p-4 min-h-[200px]">
+                        <pre class="text-sm text-gray-300 whitespace-pre-wrap" x-text="previewDoc.content || 'Conteúdo não disponível'"></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+</div>
+
+{% raw %}<script>
+function appsPage() {
+    return {
+        selected: [],
+        generating: false,
+        generationSteps: [],
+        documents: [],
+        previewDoc: null,
+        loading: true,
+        offersCache: {},
+        savedApplications: [],
+
+        async init() {
+            try { const ar=await fetch('/api/profile/applications'); const ad=await ar.json(); this.savedApplications=ad.applications||[]; } catch(e) { this.savedApplications=[]; }
+            // Load cached offers for titles
+            try {
+                const res = await fetch('/api/offers?page=1&per_page=50');
+                const data = await res.json();
+                (data.offers || []).forEach(o => { this.offersCache[o.ref] = o.title; });
+            } catch (e) {}
+
+            // Load selected from localStorage
+            try {
+                this.selected = JSON.parse(localStorage.getItem('ademdb_selected') || '[]');
+            } catch (e) { this.selected = []; }
+
+            this.loading = false;
+        },
+
+        async setApplicationState(app,state) {
+            const r=await fetch('/api/profile/applications/'+app.ref,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({state})});
+            if(r.ok){const d=await fetch('/api/profile/applications');this.savedApplications=(await d.json()).applications||[];}
+            else alert('Não foi possível atualizar o estado da candidatura neste perfil.');
+        },
+
+        getOfferTitle(ref) {
+            return this.offersCache[ref] || ref;
+        },
+
+        getStatus(ref) {
+            const doc = this.documents.find(d => d.ref === ref);
+            if (!doc) return 'Pendente';
+            if (doc.status === 'ready') return 'Pronto';
+            return 'Em progresso';
+        },
+
+        getStatusClass(ref) {
+            const status = this.getStatus(ref);
+            if (status === 'Pronto') return 'bg-emerald-900/30 text-emerald-400';
+            if (status === 'Pendente') return 'bg-yellow-900/30 text-yellow-400';
+            return 'bg-blue-900/30 text-blue-400';
+        },
+
+        async startGeneration() {
+            this.generating = true;
+            this.generationSteps = [
+                { label: 'CV personalizado', status: 'pending' },
+                { label: 'Carta de motivação', status: 'pending' },
+                { label: 'Rascunho de email', status: 'pending' },
+                { label: 'PDF combinado', status: 'pending' },
+            ];
+
+            try {
+                await fetch('/api/profile/applications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refs:this.selected})});
+                const res = await fetch('/api/applications/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ refs: this.selected }),
+                });
+
+                if (res.ok) {
+                    const data = await res.json();
+                    this.documents = data.documents || [];
+                    const ar=await fetch('/api/profile/applications'); this.savedApplications=(await ar.json()).applications||[];
+                    // Mark all steps as done
+                    this.generationSteps.forEach(s => s.status = 'done');
+                } else {
+                    alert('Erro ao gerar documentos');
+                }
+            } catch (e) {
+                console.error('Generation failed:', e);
+                this.generationSteps.forEach(s => { if (s.status === 'running') s.status = 'error'; });
+            } finally {
+                this.generating = false;
+            }
+        },
+
+        previewDocument(doc) {
+            this.previewDoc = doc;
+        },
+
+        downloadDocument(doc) {
+            window.open('/api/applications/download/' + doc.ref, '_blank');
+        },
+    };
+}
+</script>{% endraw %}
+{% endblock %}

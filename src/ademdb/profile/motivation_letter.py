@@ -7,8 +7,9 @@ from pathlib import Path
 
 from ademdb.ai.providers.lm_studio import LMStudioProvider
 from ademdb.core.offer import Offer
-from ademdb.profile.cv_import import extract_cv_text
+from ademdb.profile.cv_import import extract_cv_text, profile_data_to_text
 from ademdb.profile.cv_pdf import render_cv_pdf
+from ademdb.profile.humanizer import humanize_letter
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -52,6 +53,7 @@ def generate_motivation_letter(
     offer: Offer,
     output_dir: str | Path,
     master_cv_path: str | Path | None = None,
+    profile_path: str | Path | None = None,
     provider: LMStudioProvider | None = None,
 ) -> Path:
     """Generate and save a motivation letter TXT and PDF."""
@@ -59,12 +61,19 @@ def generate_motivation_letter(
         raise ValueError("Référence de candidature invalide.")
 
     master_path = Path(
-        master_cv_path
+        profile_path
+        or master_cv_path
+        or os.getenv("ADEMDB_PROFILE_PATH")
         or os.getenv("ADEMDB_MASTER_CV")
         or DEFAULT_MASTER_CV
     ).expanduser()
 
-    master_text = extract_cv_text(master_path)
+    if master_path.suffix.lower() == ".json":
+        master_text = profile_data_to_text(json.loads(master_path.read_text(encoding="utf-8")))
+    elif master_path.suffix.lower() == ".txt":
+        master_text = master_path.read_text(encoding="utf-8").strip()
+    else:
+        master_text = extract_cv_text(master_path)
 
     prompt = json.dumps(
         {
@@ -89,6 +98,9 @@ def generate_motivation_letter(
 
     if len(letter_text) < 120:
         raise ValueError("Le modèle a retourné une lettre trop courte.")
+
+    # Humanize the generated letter for more natural, specific phrasing.
+    letter_text = humanize_letter(letter_text, provider=provider)
 
     destination_dir = Path(output_dir).expanduser().resolve()
     destination_dir.mkdir(parents=True, exist_ok=True)

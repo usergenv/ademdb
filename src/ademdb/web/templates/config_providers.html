@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+
+{% block title %}Configuração de Provedores — ADEMDB{% endblock %}
+{% block page_title %}Provedores de IA{% endblock %}
+
+{% block content %}
+<div x-data="providersPage()" x-init="init()">
+    <!-- Provider selector tabs -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6">
+        <h3 class="text-lg font-semibold text-white mb-4">Selecionar Provedor Ativo</h3>
+        <div class="flex gap-2 mb-6">
+            <button @click="activeProvider = 'lm_studio'" :class="activeProvider === 'lm_studio' ? 'bg-emerald-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors">LM Studio</button>
+            <button @click="activeProvider = 'gemini'" :class="activeProvider === 'gemini' ? 'bg-emerald-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors">Google Gemini</button>
+            <button @click="activeProvider = 'anthropic'" :class="activeProvider === 'anthropic' ? 'bg-emerald-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors">Anthropic</button>
+        </div>
+
+        <!-- Active provider badge -->
+        <div class="mb-4 p-3 bg-gray-800 rounded-lg border border-gray-700">
+            <p class="text-sm text-gray-400">Provedor ativo atual:</p>
+            <p class="text-white font-medium" x-text="activeProviderLabel"></p>
+        </div>
+
+        <!-- LM Studio config -->
+        <template x-if="activeProvider === 'lm_studio'">
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-300 mb-1">Endpoint</label>
+                    <input type="text" x-model="config.lm_studio.base_url" placeholder="http://127.0.0.1:1234/v1" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-300 mb-1">Modelo</label>
+                    <input type="text" x-model="config.lm_studio.model" placeholder="qwen3.6-35b-a3b-uncensored-hauhaucs-aggressive" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-300 mb-1">API Key (opcional)</label>
+                    <input type="password" x-model="config.lm_studio.api_key" placeholder="Deixe vazio para manter a atual" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                </div>
+            </div>
+        </template>
+
+        <!-- Gemini config -->
+        <template x-if="activeProvider === 'gemini'">
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-300 mb-1">Modelo</label>
+                    <input type="text" x-model="config.gemini.model" placeholder="gemini-2.0-flash" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-300 mb-1">API Key</label>
+                    <input type="password" x-model="config.gemini.api_key" placeholder="AIza..." class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                </div>
+            </div>
+        </template>
+
+        <!-- Anthropic config -->
+        <template x-if="activeProvider === 'anthropic'">
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-300 mb-1">Modelo</label>
+                    <input type="text" x-model="config.anthropic.model" placeholder="claude-sonnet-4-20250514" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-300 mb-1">API Key</label>
+                    <input type="password" x-model="config.anthropic.api_key" placeholder="sk-ant-..." class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                </div>
+            </div>
+        </template>
+
+        <!-- Action buttons -->
+        <div class="flex gap-3 mt-6">
+            <button @click="saveConfig()" :disabled="saving" class="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2">
+                <template x-if="saving"><svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" class="opacity-25"></circle><path d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" fill="currentColor" class="opacity-75"></path></svg></template>
+                <span x-text="saving ? 'Salvando...' : 'Salvar Configuração'"></span>
+            </button>
+            <button @click="testConnection()" :disabled="testing" class="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2">
+                <template x-if="testing"><svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" class="opacity-25"></circle><path d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" fill="currentColor" class="opacity-75"></path></svg></template>
+                <span x-text="testing ? 'Testando...' : 'Testar Conexão'"></span>
+            </button>
+        </div>
+
+        <!-- Test result -->
+        <template x-if="testResult">
+            <div class="mt-4 p-3 rounded-lg border" :class="testResult.ok ? 'bg-emerald-900/20 border-emerald-700 text-emerald-400' : 'bg-red-900/20 border-red-700 text-red-400'" x-text="testResult.message"></div>
+        </template>
+
+        <!-- Save result -->
+        <template x-if="saveResult">
+            <div class="mt-4 p-3 rounded-lg border" :class="saveResult.ok ? 'bg-emerald-900/20 border-emerald-700 text-emerald-400' : 'bg-red-900/20 border-red-700 text-red-400'" x-text="saveResult.message"></div>
+        </template>
+    </div>
+
+    <!-- Current config summary -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-6">
+        <h3 class="text-lg font-semibold text-white mb-4">Resumo da Configuração</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- LM Studio -->
+            <div class="bg-gray-800 rounded-lg p-4 border" :class="config.active_provider === 'lm_studio' ? 'border-emerald-600' : 'border-gray-700'">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-white font-medium">LM Studio</span>
+                    <template x-if="config.active_provider === 'lm_studio'"><span class="px-2 py-1 rounded-full text-xs bg-emerald-900/30 text-emerald-400">Ativo</span></template>
+                </div>
+                <p class="text-xs text-gray-500" x-text="'Modelo: ' + (config.lm_studio.model or 'não configurado')"></p>
+                <p class="text-xs text-gray-500 mt-1">Endpoint: <span x-text="config.lm_studio.base_url || 'não configurado'"></span></p>
+            </div>
+            <!-- Gemini -->
+            <div class="bg-gray-800 rounded-lg p-4 border" :class="config.active_provider === 'gemini' ? 'border-emerald-600' : 'border-gray-700'">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-white font-medium">Google Gemini</span>
+                    <template x-if="config.active_provider === 'gemini'"><span class="px-2 py-1 rounded-full text-xs bg-emerald-900/30 text-emerald-400">Ativo</span></template>
+                </div>
+                <p class="text-xs text-gray-500" x-text="'Modelo: ' + (config.gemini.model or 'não configurado')"></p>
+                <p class="text-xs text-gray-500 mt-1">API Key: <span x-text="config.gemini.api_key ? '****' + config.gemini.api_key.slice(-4) : 'não configurada'"></span></p>
+            </div>
+            <!-- Anthropic -->
+            <div class="bg-gray-800 rounded-lg p-4 border" :class="config.active_provider === 'anthropic' ? 'border-emerald-600' : 'border-gray-700'">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-white font-medium">Anthropic</span>
+                    <template x-if="config.active_provider === 'anthropic'"><span class="px-2 py-1 rounded-full text-xs bg-emerald-900/30 text-emerald-400">Ativo</span></template>
+                </div>
+                <p class="text-xs text-gray-500" x-text="'Modelo: ' + (config.anthropic.model or 'não configurado')"></p>
+                <p class="text-xs text-gray-500 mt-1">API Key: <span x-text="config.anthropic.api_key ? '****' + config.anthropic.api_key.slice(-4) : 'não configurada'"></span></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function providersPage() {
+    return {
+        activeProvider: 'lm_studio',
+        config: {},
+        saving: false,
+        testing: false,
+        testResult: null,
+        saveResult: null,
+
+        get activeProviderLabel() {
+            const labels = { lm_studio: 'LM Studio', gemini: 'Google Gemini', anthropic: 'Anthropic' };
+            return labels[this.config.active_provider || this.activeProvider] || 'Nenhum';
+        },
+
+        async init() {
+            await this.loadConfig();
+        },
+
+        async loadConfig() {
+            try {
+                const res = await fetch('/api/config/providers');
+                if (res.ok) {
+                    this.config = await res.json();
+                    this.activeProvider = this.config.active_provider || 'lm_studio';
+                }
+            } catch (e) {
+                console.error('Failed to load config:', e);
+            }
+        },
+
+        async saveConfig() {
+            this.saving = true;
+            this.saveResult = null;
+            try {
+                const payload = { active_provider: this.activeProvider };
+                // Include all provider configs so they're preserved
+                payload.lm_studio = { base_url: this.config.lm_studio?.base_url, model: this.config.lm_studio?.model, api_key: this.config.lm_studio?.api_key || '' };
+                payload.gemini = { model: this.config.gemini?.model, api_key: this.config.gemini?.api_key || '' };
+                payload.anthropic = { model: this.config.anthropic?.model, api_key: this.config.anthropic?.api_key || '' };
+
+                const res = await fetch('/api/config/providers', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+
+                if (res.ok) {
+                    this.saveResult = { ok: true, message: 'Configuração salva com sucesso!' };
+                    await this.loadConfig();
+                } else {
+                    const err = await res.json().catch(() => ({}));
+                    this.saveResult = { ok: false, message: err.error || 'Erro ao salvar' };
+                }
+            } catch (e) {
+                this.saveResult = { ok: false, message: e.message };
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async testConnection() {
+            this.testing = true;
+            this.testResult = null;
+            try {
+                const payload = { provider: this.activeProvider };
+                if (this.activeProvider === 'lm_studio') {
+                    payload.base_url = this.config.lm_studio?.base_url || '';
+                    payload.model = this.config.lm_studio?.model || '';
+                    payload.api_key = this.config.lm_studio?.api_key || '';
+                } else if (this.activeProvider === 'gemini') {
+                    payload.base_url = 'https://generativelanguage.googleapis.com/v1beta/openai/';
+                    payload.model = this.config.gemini?.model || '';
+                    payload.api_key = this.config.gemini?.api_key || '';
+                } else if (this.activeProvider === 'anthropic') {
+                    payload.base_url = 'https://api.anthropic.com/v1/';
+                    payload.model = this.config.anthropic?.model || '';
+                    payload.api_key = this.config.anthropic?.api_key || '';
+                }
+
+                const res = await fetch('/api/config/providers/test', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+
+                if (res.ok) {
+                    this.testResult = await res.json();
+                } else {
+                    const err = await res.json().catch(() => ({}));
+                    this.testResult = { ok: false, message: err.error || 'Erro na resposta' };
+                }
+            } catch (e) {
+                this.testResult = { ok: false, message: e.message };
+            } finally {
+                this.testing = false;
+            }
+        },
+    };
+}
+</script>
+{% endblock %}

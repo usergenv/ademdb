@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Detalhes da Oferta{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto">
+    <a href="/offers" class="text-blue-400 hover:text-blue-300 mb-6 inline-block">&larr; Voltar às ofertas</a>
+
+    <div class="bg-gray-800 rounded-xl p-6 shadow-lg border border-gray-700">
+        <h1 class="text-2xl font-bold text-white mb-4">{{ offer.title }}</h1>
+
+        {% if offer.ref %}
+        <p class="text-sm text-gray-400 mb-4">Referência: {{ offer.ref }}</p>
+        {% endif %}
+
+        <!-- Parsed Details -->
+        {% if parsed_detail %}
+        <div class="space-y-4">
+            {% if parsed_detail.get('r') %}
+            <div>
+                <h3 class="text-lg font-semibold text-emerald-400 mb-2">Requisitos</h3>
+                <p class="text-gray-300 whitespace-pre-line">{{ parsed_detail.r }}</p>
+            </div>
+            {% endif %}
+
+            {% if parsed_detail.get('n') %}
+            <div>
+                <h3 class="text-lg font-semibold text-blue-400 mb-2">Descrição</h3>
+                <p class="text-gray-300 whitespace-pre-line">{{ parsed_detail.n }}</p>
+            </div>
+            {% endif %}
+
+            {% if parsed_detail.get('t') %}
+            <div>
+                <h3 class="text-lg font-semibold text-purple-400 mb-2">Tipo de Contrato</h3>
+                <p class="text-gray-300">{{ parsed_detail.t }}</p>
+            </div>
+            {% endif %}
+
+            {% if parsed_detail.get('s') %}
+            <div>
+                <h3 class="text-lg font-semibold text-amber-400 mb-2">Salário</h3>
+                <p class="text-gray-300">{{ parsed_detail.s }}</p>
+            </div>
+            {% endif %}
+
+            {% if parsed_detail.get('loc') %}
+            <div>
+                <h3 class="text-lg font-semibold text-cyan-400 mb-2">Localização</h3>
+                <p class="text-gray-300">{{ parsed_detail.loc }}</p>
+            </div>
+            {% endif %}
+        </div>
+        {% else %}
+        <p class="text-gray-500 italic">Detalhes não disponíveis.</p>
+        {% endif %}
+
+        <!-- Score breakdown -->
+        {% if career_score is not none or job_score is not none %}
+        <div class="mt-6 p-4 bg-gray-900 rounded-lg border border-gray-700">
+            <h3 class="text-lg font-semibold text-white mb-4">Score de Compatibilidade</h3>
+            <div class="grid grid-cols-3 gap-4 mb-4">
+                <div class="text-center">
+                    <p class="text-xs text-gray-500 mb-1">Carreira</p>
+                    <p class="text-2xl font-bold {% if career_score is not none and career_score >= 7 %}text-emerald-400{% elif career_score is not none and career_score >= 5 %}text-yellow-400{% else %}text-gray-500{% endif %}"
+                       x-text="{{ career_score|default('—') }}">{{ career_score|default('—') }}</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-xs text-gray-500 mb-1">Emprego</p>
+                    <p class="text-2xl font-bold {% if job_score is not none and job_score >= 7 %}text-blue-400{% elif job_score is not none and job_score >= 5 %}text-yellow-400{% else %}text-gray-500{% endif %}"
+                       x-text="{{ job_score|default('—') }}">{{ job_score|default('—') }}</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-xs text-gray-500 mb-1">Total</p>
+                    <p class="text-2xl font-bold {% if combined_score is not none and combined_score >= 14 %}text-emerald-400{% elif combined_score is not none and combined_score >= 10 %}text-yellow-400{% else %}text-gray-500{% endif %}"
+                       x-text="{{ combined_score|default('—') }}">{{ combined_score|default('—') }}</p>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Score analysis -->
+        {% if reason %}
+        <div class="mt-4 p-4 bg-gray-900 rounded-lg border border-gray-700">
+            <h3 class="text-sm font-semibold text-gray-300 mb-2">Análise do Score</h3>
+            <p class="text-sm text-gray-400 whitespace-pre-line">{{ reason }}</p>
+        </div>
+        {% endif %}
+
+        {% if key_requirements %}
+        <div class="mt-4 p-4 bg-gray-900 rounded-lg border border-gray-700">
+            <h3 class="text-sm font-semibold text-gray-300 mb-2">Requisitos-chave identificados</h3>
+            <p class="text-sm text-gray-400 whitespace-pre-line">{{ key_requirements }}</p>
+        </div>
+        {% endif %}
+
+        {% if barriers %}
+        <div class="mt-4 p-4 bg-gray-900 rounded-lg border border-gray-700">
+            <h3 class="text-sm font-semibold text-gray-300 mb-2">Barreiras identificadas</h3>
+            <p class="text-sm text-gray-400 whitespace-pre-line">{{ barriers }}</p>
+        </div>
+        {% endif %}
+
+        <!-- Meta Info -->
+        <div class="mt-6 grid grid-cols-2 gap-4 text-sm">
+            <div>
+                <span class="text-gray-400">Última vista:</span>
+                <p class="text-white">{{ offer.last_seen or 'N/A' }}</p>
+            </div>
+            <div>
+                <span class="text-gray-400">Estado:</span>
+                <p class="text-white">
+                    {% if offer.submitted %}Submetida{% elif offer.notification_state == 'notified' %}Notificada{% else %}Pendente{% endif %}
+                </p>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="mt-6 flex gap-3">
+            {% if parsed_detail.get('url') %}
+            <a href="{{ parsed_detail.url }}" target="_blank"
+               class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors">
+                Ver Oferta Original
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

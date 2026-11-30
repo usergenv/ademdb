@@ -8,25 +8,30 @@ import httpx
 from ademdb.config import load_env
 
 
-SCORING_PROMPT = """Você é um especialista em recrutamento técnico. Analise cada vaga abaixo e pontue sua compatibilidade com o perfil do candidato.
+SCORING_PROMPT = """Você é um especialista em recrutamento no Luxemburgo. Analise cada vaga usando o perfil do candidato.
 
 {profile}
 
-Para cada vaga, avalie compatibilidade com suporte técnico / helpdesk / desktop support.
+Para cada vaga, produza DUAS notas independentes de 0 a 10:
 
-Produza APENAS um JSON array com os resultados. Cada objeto deve ter:
-- "ref": string - referência ADEM
-- "score": int 0-10
-- "reason": string (2-3 frases)
-- "key_requirements": string (1 frase)
-- "barriers": string (1 frase)
+1. career_score: compatibilidade com uma carreira em TI.
+Priorize suporte técnico, helpdesk, desktop support, hardware, redes, sistemas, infraestrutura e cibersegurança júnior.
+Vagas de engenharia ou programação podem ter nota alta apenas se forem realmente compatíveis com o perfil.
+Vagas fora de TI normalmente devem receber nota baixa nesta dimensão.
 
-Regras de pontuação:
-- 8-10: Forte compatibilidade com suporte técnico/helpdesk/desktop support
-- 6-7: Compatível mas com alguma ressalva
-- 4-5: Parcialmente compatível
-- 2-3: Pouco compatível
-- 0-1: Incompatível (engenharia de software pura)
+2. job_score: potencial de conseguir e ocupar a vaga, mesmo fora de TI.
+Considere se aceita iniciantes, experiência exigida, idiomas obrigatórios, formação exigida e compatibilidade geral com o perfil.
+Vagas operacionais, supermercados, cafés, restaurantes, limpeza, logística e atendimento podem receber nota alta quando os requisitos parecem acessíveis.
+Não penalize uma vaga apenas por não ser de TI.
+Não invente requisitos. Diferencie requisitos obrigatórios de desejáveis.
+
+Produza APENAS um JSON array. Cada objeto deve conter:
+- "ref": string, referência ADEM
+- "career_score": int de 0 a 10
+- "job_score": int de 0 a 10
+- "reason": string, explicação breve das duas avaliações
+- "key_requirements": string, requisitos principais
+- "barriers": string, obstáculos reais ou "Nenhuma barreira importante identificada"
 
 Aqui estão as vagas:
 
@@ -87,7 +92,7 @@ def score_batch(candidates, profile, timeout=120.0):
             "model": model,
             "messages": [{"role": "user", "content": user_prompt}],
             "temperature": 0.3,
-            "max_tokens": 4096,
+            "max_tokens": 8192,
         },
         timeout=timeout,
     )

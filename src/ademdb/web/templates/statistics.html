@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+
+{% block title %}Estatísticas — ADEMDB{% endblock %}
+{% block page_title %}Estatísticas{% endblock %}
+
+{% block content %}
+<div x-data="statsPage()" x-init="init()">
+    <!-- Funnel -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6">
+        <h3 class="text-lg font-semibold text-white mb-4">Funil de Candidaturas</h3>
+        <div class="flex items-center gap-2 flex-wrap">
+            <template x-for="(step, i) in funnel" :key="i">
+                <div class="flex items-center gap-2">
+                    <div class="bg-gray-800 rounded-lg px-4 py-3 text-center min-w-[100px]">
+                        <p class="text-xs text-gray-500 mb-1" x-text="step.label"></p>
+                        <p class="text-xl font-bold" :class="step.color" x-text="step.count"></p>
+                    </div>
+                    <template x-if="i < funnel.length - 1">
+                        <svg class="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    </template>
+                </div>
+            </template>
+        </div>
+    </div>
+
+    <!-- Score distributions -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-6">
+            <h3 class="text-lg font-semibold text-white mb-4">Distribuição de Scores</h3>
+            <template x-if="scoreDist.career && Object.keys(scoreDist.career).length > 0">
+                <div class="space-y-2">
+                    {% raw %}<template x-for="[score, count] in Object.entries(scoreDist.career).sort((a,b) => a[0]-b[0])" :key="'c'+score">
+                        <div class="flex items-center gap-3">
+                            <span class="text-sm text-gray-400 w-6 text-right font-mono" x-text="score"></span>
+                            <div class="flex-1 bg-gray-800 rounded-full h-5 overflow-hidden">
+                                <div class="h-full bg-emerald-600 rounded-full transition-all duration-700 flex items-center justify-end pr-2" :style="'width: ' + (count / Math.max(...Object.values(scoreDist.career)) * 100) + '%'">
+                                    <span class="text-xs text-white font-medium" x-text="count"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </template>{% endraw %}
+                </div>
+            </template>
+        </div>
+
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-6">
+            <h3 class="text-lg font-semibold text-white mb-4">Scores por Tipo de Contrato</h3>
+            <template x-if="contractStats.length > 0">
+                <div class="space-y-3">
+                    <template x-for="stat in contractStats" :key="stat.type">
+                        <div>
+                            <div class="flex justify-between text-sm mb-1">
+                                <span class="text-gray-300" x-text="stat.type"></span>
+                                <span class="text-gray-500" x-text="stat.count + ' ofertas'"></span>
+                            </div>
+                            <div class="flex gap-4 text-xs text-gray-500">
+                                <span>Média carreira: <span class="text-emerald-400" x-text="stat.avg_career?.toFixed(1) or '—'"></span></span>
+                                <span>Média emprego: <span class="text-blue-400" x-text="stat.avg_job?.toFixed(1) or '—'"></span></span>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </template>
+        </div>
+    </div>
+
+    <!-- Integrations status -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6">
+        <h3 class="text-lg font-semibold text-white mb-4">Estado das Integrações</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- LM Studio -->
+            <div class="bg-gray-800 rounded-lg p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-white font-medium">LM Studio</span>
+                    <span class="px-2 py-1 rounded-full text-xs font-medium" :class="integrations.lm_studio ? 'bg-emerald-900/30 text-emerald-400' : 'bg-red-900/30 text-red-400'" x-text="integrations.lm_studio ? 'Online' : 'Offline'"></span>
+                </div>
+                <p class="text-xs text-gray-500">Modelo: qwen3.6-35b-a3b-uncensored-hauhaucs-aggressive</p>
+                <p class="text-xs text-gray-500 mt-1">Endpoint: http://127.0.0.1:1234/v1</p>
+            </div>
+
+            <!-- Telegram -->
+            <div class="bg-gray-800 rounded-lg p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-white font-medium">Telegram</span>
+                    <span class="px-2 py-1 rounded-full text-xs font-medium" :class="integrations.telegram ? 'bg-emerald-900/30 text-emerald-400' : 'bg-red-900/30 text-red-400'" x-text="integrations.telegram ? 'Configurado' : 'Não configurado'"></span>
+                </div>
+                <p class="text-xs text-gray-500">Token: ****<span x-text="(tgToken or '').slice(-6)"></span></p>
+                <button @click="testTelegram()" class="mt-2 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 px-3 py-1 rounded-lg text-xs transition-colors">Testar envio real</button>
+            </div>
+
+            <!-- Database -->
+            <div class="bg-gray-800 rounded-lg p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-white font-medium">Banco de Dados</span>
+                    <span class="px-2 py-1 rounded-full text-xs font-medium" :class="integrations.database ? 'bg-emerald-900/30 text-emerald-400' : 'bg-red-900/30 text-red-400'" x-text="integrations.database ? 'Conectado' : 'Desconectado'"></span>
+                </div>
+                <p class="text-xs text-gray-500" x-text="'Ofertas: ' + (status.total_offers or 0)"></p>
+                <p class="text-xs text-gray-500 mt-1">Scores: <span x-text="status.scores_saved or 0"></span></p>
+            </div>
+
+            <!-- Scores file -->
+            <div class="bg-gray-800 rounded-lg p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-white font-medium">Scores JSON</span>
+                    <span class="px-2 py-1 rounded-full text-xs font-medium" :class="integrations.scores ? 'bg-emerald-900/30 text-emerald-400' : 'bg-red-900/30 text-red-400'" x-text="integrations.scores ? 'Disponível' : 'Não encontrado'"></span>
+                </div>
+                <p class="text-xs text-gray-500" x-text="'Arquivo: data/qwen_scores.json'"></p>
+                <p class="text-xs text-gray-500 mt-1">Entradas: <span x-text="status.scores_saved or 0"></span></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading -->
+    <template x-if="loading">
+        <div class="flex items-center justify-center py-20">
+            <div class="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+        </div>
+    </template>
+</div>
+
+<script>
+const TG_TOKEN = '{{ TELEGRAM_BOT_TOKEN|default("") }}';
+</script>
+{% raw %}<script>
+function statsPage() {
+    return {
+        status: {},
+        scoreDist: { career: {}, job: {} },
+        contractStats: [],
+        integrations: {},
+        tgToken: '',
+        loading: true,
+
+        get funnel() {
+            return [
+                { label: 'Ofertas ativas', count: this.status.total_offers or 0, color: 'text-white' },
+                { label: 'Com detalhes', count: this.status.with_details or 0, color: 'text-emerald-400' },
+                { label: 'Scores salvos', count: this.status.scores_saved or 0, color: 'text-purple-400' },
+                { label: 'Notificadas', count: this.status.notified or 0, color: 'text-amber-400' },
+                { label: 'Submetidas', count: this.status.submitted or 0, color: 'text-blue-400' },
+            ];
+        },
+
+        async init() {
+            await Promise.all([this.loadStatus(), this.loadDistribution(), this.loadIntegrations()]);
+        },
+
+        async loadStatus() {
+            try {
+                const res = await fetch('/api/status');
+                this.status = await res.json();
+            } catch (e) {}
+        },
+
+        async loadDistribution() {
+            try {
+                const res = await fetch('/api/scores/distribution');
+                const data = await res.json();
+                this.scoreDist.career = data.career_distribution or {};
+                this.scoreDist.job = data.job_distribution or {};
+            } catch (e) {}
+        },
+
+        async loadIntegrations() {
+            try {
+                const res = await fetch('/api/health');
+                this.integrations = await res.json();
+                this.tgToken = TG_TOKEN || '';
+            } catch (e) {}
+        },
+
+        async testTelegram() {
+            if (!confirm('Enviar mensagem de teste ao Telegram?')) return;
+            try {
+                const res = await fetch('/api/telegram/test', { method: 'POST' });
+                const data = await res.json();
+                alert(data.message or (data.ok ? 'Mensagem enviada!' : 'Erro ao enviar'));
+            } catch (e) {
+                alert('Erro: ' + e.message);
+            }
+        },
+    };
+}
+</script>
+{% endraw %}
+{% endblock %}

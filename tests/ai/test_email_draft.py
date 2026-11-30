@@ -9,21 +9,22 @@ from ademdb.writing.email_draft import generate_email_draft
 
 class FakeProvider:
     def __init__(self):
-        self.prompt = ""
-        self.system_prompt = ""
+        self.calls = []
 
     def generate_text(self, prompt, system_prompt, temperature=0.2):
-        self.prompt = prompt
-        self.system_prompt = system_prompt
-        return json.dumps(
-            {
-                "subject": "Application – Junior IT Support – ADEM TEST-0001",
-                "body": (
-                    "Dear Hiring Team, I am applying for the Junior IT Support "
-                    "position. Please find my CV and motivation letter attached."
-                ),
-            }
-        )
+        self.calls.append({"prompt": prompt, "system": system_prompt})
+        # First call returns JSON (email draft); subsequent calls return plain text (humanizer).
+        if len(self.calls) == 1:
+            return json.dumps(
+                {
+                    "subject": "Application – Junior IT Support – ADEM TEST-0001",
+                    "body": (
+                        "Dear Hiring Team, I am applying for the Junior IT Support "
+                        "position. Please find my CV and motivation letter attached."
+                    ),
+                }
+            )
+        return f"Improved: {prompt.strip()}"
 
 
 class EmailDraftTests(unittest.TestCase):
@@ -39,7 +40,7 @@ class EmailDraftTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             profile = Path(tmp) / "profile.txt"
             profile.write_text(
-                "Alex Martin. Fictional candidate. IT support training.",
+                "Alex Example. Fictional candidate. IT support training.",
                 encoding="utf-8",
             )
 
@@ -55,10 +56,12 @@ class EmailDraftTests(unittest.TestCase):
 
         self.assertIn("subject", result)
         self.assertIn("body", result)
-        self.assertIn("Alex Martin", provider.prompt)
-        self.assertIn("Junior IT Support", provider.prompt)
-        self.assertIn("Do not invent", provider.system_prompt)
-        self.assertEqual(result["subject"].split("ADEM ")[-1], "TEST-0001")
+        # Call 1: draft generation; call 2: humanize body; call 3: humanize subject (generic).
+        self.assertEqual(len(provider.calls), 3)
+        first = provider.calls[0]
+        self.assertIn("Alex Example", first["prompt"])
+        self.assertIn("Junior IT Support", first["prompt"])
+        self.assertIn("Do not invent", first["system"])
 
 
     def test_empty_detail_json_is_accepted(self):
@@ -84,7 +87,9 @@ class EmailDraftTests(unittest.TestCase):
 
         self.assertTrue(result["subject"])
         self.assertTrue(result["body"])
-        self.assertIn('"details": {}', provider.prompt)
+        # First call contains the JSON prompt with details.
+        first = provider.calls[0]
+        self.assertIn('"details": {}', first["prompt"])
 
     def test_invalid_provider_json_raises_value_error(self):
         class InvalidProvider:

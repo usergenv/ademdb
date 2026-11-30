@@ -267,25 +267,70 @@ def generate_email_body(title, ref, employer, detail_json_str):
 
 # ── Candidate & Application Helpers ─────────────────────────────────────
 
+def get_scores_file():
+    """Return the path to qwen_scores.json (primary) or _final_results.json (fallback)."""
+    scores_path = Path(os.environ.get("ADEMDB_SCORE_OUTPUT", str(PROJECT_ROOT / "data" / "qwen_scores.json"))).expanduser()
+    if scores_path.exists():
+        return scores_path
+    legacy_path = Path(os.environ.get("ADEMDB_RESULTS_FILE", str(PROJECT_ROOT / "data" / "_final_results.json"))).expanduser()
+    if legacy_path.exists():
+        return legacy_path
+    return None
+
+
 def get_top_candidates(limit=10):
-    """Get top-scoring candidates from _final_results.json."""
-    results_file = Path(os.environ.get("ADEMDB_RESULTS_FILE", str(PROJECT_ROOT / "data" / "_final_results.json"))).expanduser()
-    if not results_file.exists():
-        print("ERROR: _final_results.json not found", file=sys.stderr)
+    """Get top-scoring candidates from qwen_scores.json (primary) or _final_results.json (fallback).
+
+    Uses career_score + job_score for ranking when available.
+    Falls back to legacy combined score format when only _final_results.json exists.
+    """
+    scores_file = get_scores_file()
+    if not scores_file:
+        print("ERROR: No scoring file found (qwen_scores.json or _final_results.json)", file=sys.stderr)
         return []
 
-    with open(results_file) as f:
-        all_results = json.load(f)
+    with open(scores_file) as f:
+        all_data = json.load(f)
+
+    # Handle both dict format (qwen_scores.json) and list format (_final_results.json)
+    if isinstance(all_data, dict):
+        candidates = list(all_data.values())
+    elif isinstance(all_data, list):
+        candidates = all_data
+    else:
+        print(f"ERROR: Unexpected scoring file format: {type(all_data)}", file=sys.stderr)
+        return []
 
     scored = []
-    for r in all_results:
-        qwen_score = int(r.get("qwen_score", 0))
-        deepseek_score = int(r.get("deepseek_score", 0))
-        agrees = r.get("agrees_with_qwen", False)
-        combined = qwen_score * 0.6 + deepseek_score * 0.4
-        if agrees:
-            combined += 1.0
-        scored.append({**r, "combined_score": combined})
+    for c in candidates:
+        ref = str(c.get("ref", ""))
+        if not ref:
+            continue
+
+        # Try new format (qwen_scores.json): career_score + job_score
+        career = c.get("career_score")
+        job = c.get("job_score")
+        if isinstance(career, int) and isinstance(job, int):
+            combined = career + job  # Simple sum for ranking
+            scored.append({
+                "ref": ref,
+                "title": c.get("title", "Unknown"),
+                "career_score": career,
+                "job_score": job,
+                "combined_score": combined,
+                "reason": c.get("reason", ""),
+                "key_requirements": c.get("key_requirements", ""),
+                "barriers": c.get("barriers", ""),
+            })
+        else:
+            # Fallback to legacy format (_final_results.json)
+            qwen_score = int(c.get("qwen_score", 0))
+            deepseek_score = int(c.get("deepseek_score", 0))
+            agrees = c.get("agrees_with_qwen", False)
+            combined = qwen_score * 0.6 + deepseek_score * 0.4
+            if agrees:
+                combined += 1.0
+            scored.append({**c, "combined_score": combined})
 
     scored.sort(key=lambda x: x["combined_score"], reverse=True)
     return scored[:limit]

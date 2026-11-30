@@ -118,24 +118,24 @@ libreoffice --headless --convert-to pdf CV_direcionado.docx
 
 Substitua os dados abaixo pelo perfil da pessoa que vai usar o projeto.
 
-**Nome:** [seu nome completo]  
-**Email:** [seu email]  
-**Telefone:** [seu telefone]  
-**LinkedIn:** linkedin.com/in/[seu-usuario]  
-**Localização:** [cidade, país]
+**Nome:** Alex Example
+**Email:** alex@example.invalid
+**Telefone:** +000 000 000
+**LinkedIn:** https://example.invalid/profile
+**Localização:** Example City
 
 ### Idiomas
-- [idioma] — [nível]
-- [idioma] — [nível]
+- Example language — B2
+- Sample language — A1
 
 ### Experiências profissionais
-1. [Empresa] — [função] ([período])
-2. [Empresa] — [função] ([período])
+1. Example Company — Sample Role (2020–2022)
+2. Fictional Organization — Example Technician (2022–2024)
 3. ...
 
 ### Formação
-- [curso ou formação]
-- [certificação ou treinamento]
+- Example Training Program
+- Fictional Technical Certificate
 
 ---
 
@@ -144,7 +144,7 @@ Substitua os dados abaixo pelo perfil da pessoa que vai usar o projeto.
 - O scraper **não envia** candidaturas automaticamente.
 - Não sobrescrever o CV original.
 - Idiomas aparecem apenas na seção Languages, não em Technical Skills.
-- Uma bolinha = nível mais baixo (A1). Cinco bolinhas = fluente (C1).
+- Uma bolinha = nível mais baixo (A1). Cinco bolinhas = fluência máxima (C2).
 - O CV final deve caber em uma página A4.
 - Salvar resultados após cada vaga concluída.
 

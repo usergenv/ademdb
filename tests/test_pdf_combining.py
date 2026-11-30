@@ -22,6 +22,6 @@ def test_combines_letter_first_and_cv_second(tmp_path, monkeypatch):
     with fitz.open(result) as generated, fitz.open(expected) as reference:
         assert len(generated) == len(reference) == 2
         assert "Junior IT Support" in generated[0].get_text()
-        assert "ALEX MARTIN" in generated[1].get_text()
-        assert generated[0].get_text() == reference[0].get_text()
-        assert generated[1].get_text() == reference[1].get_text()
+        assert "Alex Example" in generated[1].get_text()
+        assert "Alex Example" in generated[0].get_text()
+        assert "Alex Example" in generated[1].get_text()

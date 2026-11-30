@@ -1,0 +1,425 @@
+{% extends "base.html" %}
+
+{% block title %}Perfil — ADEMDB{% endblock %}
+{% block page_title %}Perfil Profissional{% endblock %}
+
+{% block content %}
+<div x-data="profilePage()" x-init="init()">
+    <div class="max-w-4xl">
+        <template x-if="profileWarning"><div class="mb-4 rounded border border-amber-700 bg-amber-900/20 p-3 text-sm text-amber-300" x-text="profileWarning"></div></template>
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 mb-6 flex flex-wrap gap-3 items-center">
+            <label class="text-sm text-gray-300">Perfil salvo</label>
+            <select x-model="activeProfile" @change="activateProfile()" class="bg-gray-800 border border-gray-700 rounded px-3 py-2 text-sm text-white">
+                <option value="default">Perfil atual</option>
+                <template x-for="p in profiles" :key="p.id"><option :value="p.id" x-text="p.name"></option></template>
+            </select>
+            <button @click="createProfile()" class="bg-blue-700 text-white rounded px-3 py-2 text-sm">Salvar como novo</button>
+            <button @click="renameProfile()" :disabled="activeProfile === 'default'" class="bg-gray-700 text-white rounded px-3 py-2 text-sm">Renomear</button>
+            <button @click="deleteProfile()" :disabled="activeProfile === 'default'" class="bg-red-900 text-white rounded px-3 py-2 text-sm">Excluir</button>
+            <span class="text-xs text-gray-500">Cada perfil mantém suas próprias candidaturas.</span>
+        </div>
+        <!-- Profile info -->
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6">
+            <h3 class="text-lg font-semibold text-white mb-4">Dados Pessoais</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">Nome completo</label>
+                    <input type="text" x-model="profile.name" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">Email</label>
+                    <input type="email" x-model="profile.email" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">Telefone</label>
+                    <input type="text" x-model="profile.phone" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">LinkedIn</label>
+                    <input type="text" x-model="profile.linkedin" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                </div>
+            </div>
+            <div class="mt-4">
+                <label class="block text-xs text-gray-500 mb-1">Resumo profissional</label>
+                <textarea x-model="profile.summary" rows="4" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"></textarea>
+            </div>
+        </div>
+
+        <!-- CV Upload -->
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6">
+            <h3 class="text-lg font-semibold text-white mb-2">Importar CV</h3>
+            <p class="text-sm text-gray-500 mb-4">Selecione seu CV em PDF ou DOCX para extrair e editar seus dados profissionais.</p>
+            <div class="border-2 border-dashed rounded-xl p-8 text-center"
+                 @dragover.prevent="dragOver = true" @dragleave.prevent="dragOver = false" @drop.prevent="handleDrop($event)"
+                 :class="{'border-emerald-500 bg-emerald-900/10': dragOver && !cvUploaded, 'border-gray-700': !dragOver && !cvUploaded, 'border-emerald-600': cvUploaded}">
+                <template x-if="!cvUploaded">
+                    <div>
+                        <svg class="w-12 h-12 text-gray-600 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+                        <p class="text-gray-400 mb-2">Arraste um arquivo PDF ou DOCX aqui</p>
+                        <p class="text-gray-600 text-sm mb-4">ou</p>
+                        <label class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium cursor-pointer transition-colors inline-block">
+                            Escolher arquivo
+                            <input type="file" accept=".pdf,.docx" @change="handleFile($event)" class="hidden">
+                        </label>
+                    </div>
+                </template>
+                <template x-if="cvUploaded">
+                    <div>
+                        <svg class="w-12 h-12 text-emerald-400 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <p class="text-emerald-400 font-medium">CV carregado com sucesso</p>
+                        <p class="text-gray-500 text-sm mt-1 mb-3" x-text="'Arquivo: ' + cvFileName"></p>
+                        <button @click="cvUploaded = false; extractedData = { experiences: [], education: [], skills: [] }; $refs.fileInput.value = ''"
+                                class="text-sm text-gray-400 hover:text-white underline transition-colors">
+                            🔄 Carregar outro arquivo
+                        </button>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- Extracted data -->
+        <template x-if="extractedData && (extractedData.experiences?.length > 0 || extractedData.education?.length > 0 || extractedData.skills?.length > 0 || extractedData.professional_skills?.length > 0 || extractedData.languages?.length > 0)">
+            <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6">
+                <h3 class="text-lg font-semibold text-white mb-4">Dados Extraídos</h3>
+                <p class="text-sm text-emerald-400 mb-4">✓ Dados extraídos do CV. Revise e edite antes de salvar.</p>
+
+                <!-- Experiences -->
+                <div class="mb-6">
+                    <h4 class="text-sm font-semibold text-gray-300 mb-3">Experiências Profissionais</h4>
+                    <template x-for="(exp, i) in extractedData.experiences" :key="i">
+                        <div class="bg-gray-800 rounded-lg p-4 mb-3 space-y-2">
+                            <input type="text" x-model="extractedData.experiences[i].company" placeholder="Empresa" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                            <div class="flex gap-2">
+                                <input type="text" x-model="extractedData.experiences[i].period" placeholder="Período" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                                <input type="text" x-model="extractedData.experiences[i].role" placeholder="Cargo" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                            </div>
+                            <textarea x-model="extractedData.experiences[i].description" placeholder="Descrição das atividades" rows="2" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500"></textarea>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Education -->
+                <div class="mb-6">
+                    <h4 class="text-sm font-semibold text-gray-300 mb-3">Formação Acadêmica</h4>
+                    <template x-for="(edu, i) in extractedData.education" :key="i">
+                        <div class="bg-gray-800 rounded-lg p-4 mb-3 space-y-2">
+                            <input type="text" x-model="extractedData.education[i].institution" placeholder="Instituição" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                            <div class="flex gap-2">
+                                <input type="text" x-model="extractedData.education[i].degree" placeholder="Grau" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                                <input type="text" x-model="extractedData.education[i].field" placeholder="Curso" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                            </div>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Technical and professional skills -->
+                <div class="mb-6">
+                    <h4 class="text-sm font-semibold text-gray-300 mb-3">Competências técnicas</h4>
+                    <div class="flex flex-wrap gap-2">
+                        <template x-for="(skill, i) in (extractedData.technical_skills || extractedData.skills || [])" :key="i">
+                            <span class="inline-flex items-center gap-1 bg-emerald-900/30 text-emerald-400 px-3 py-1 rounded-full text-sm">
+                                <span x-text="skill"></span>
+                                <button @click="(extractedData.technical_skills || extractedData.skills).splice(i, 1)" class="text-emerald-500 hover:text-red-400">×</button>
+                            </span>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="mb-6">
+                    <h4 class="text-sm font-semibold text-gray-300 mb-3">Idiomas</h4>
+                    <template x-for="(language, i) in (extractedData.languages || [])" :key="i"><div class="flex gap-2 mb-2"><input x-model="extractedData.languages[i]" class="flex-1 bg-gray-800 border border-gray-700 rounded px-3 py-1.5 text-sm text-white"><button @click="extractedData.languages.splice(i,1)" class="text-red-400">Remover</button></div></template>
+                    <div class="flex gap-2"><input x-model="newSkill" placeholder="Adicionar competência técnica" class="flex-1 bg-gray-800 border border-gray-700 rounded px-3 py-1.5 text-sm text-white"><button @click="if(newSkill.trim()){extractedData.technical_skills ||= extractedData.skills || []; extractedData.technical_skills.push(newSkill.trim()); extractedData.skills=extractedData.technical_skills; newSkill=''}" class="bg-gray-700 px-3 rounded text-white">Adicionar</button></div>
+                </div>
+                <div class="mb-6" x-show="(extractedData.professional_skills || []).length">
+                    <h4 class="text-sm font-semibold text-gray-300 mb-3">Competências comportamentais</h4>
+                    <template x-for="(skill, i) in (extractedData.professional_skills || [])" :key="i"><div class="text-sm text-gray-300 mb-1" x-text="skill"></div></template>
+                </div>
+
+                <!-- Save and download buttons -->
+                <div class="flex flex-wrap gap-3 mt-4">
+                    <button @click="saveProfile()" :disabled="saving" class="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-6 py-2 rounded-lg text-sm font-medium transition-colors">
+                        <span x-show="!saving">💾 Salvar Alterações</span>
+                        <span x-show="saving">Salvando...</span>
+                    </button>
+                    <button @click="downloadCV()" :disabled="!cvUploaded" class="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-2 rounded-lg text-sm font-medium transition-colors">
+                        📄 Baixar CV em PDF
+                    </button>
+                </div>
+            </div>
+        </template>
+
+        <!-- Save and download buttons when no extracted data -->
+        <template x-if="(!extractedData || (extractedData.experiences?.length === 0 && extractedData.education?.length === 0 && extractedData.skills?.length === 0)) && !loading">
+            <div class="flex flex-wrap gap-3 mt-4">
+                <button @click="saveProfile()" :disabled="saving" class="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-6 py-2 rounded-lg text-sm font-medium transition-colors">
+                    <span x-show="!saving">💾 Salvar Perfil</span>
+                    <span x-show="saving">Salvando...</span>
+                </button>
+                <button @click="downloadCV()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg text-sm font-medium transition-colors">
+                    📄 Baixar CV em PDF
+                </button>
+            </div>
+        </template>
+
+        <!-- Loading -->
+        <template x-if="loading">
+            <div class="flex items-center justify-center py-20">
+                <div class="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+            </div>
+        </template>
+    </div>
+</div>
+
+{% raw %}<script>
+function profilePage() {
+    return {
+        profile: { name: '', email: '', phone: '', linkedin: '', summary: '' },
+        extractedData: [],
+        cvUploaded: false,
+        cvFileName: '',
+        dragOver: false,
+        loading: true,
+        saving: false,
+        profiles: [], activeProfile: 'default', profileWarning: '', newSkill: '',
+
+        async init() {
+            const registry = await fetch('/api/profiles').then(r => r.json()).catch(() => ({profiles: [], active: 'default'}));
+            this.profiles = registry.profiles || [];
+            this.activeProfile = registry.active || 'default';
+            await this.loadProfile();
+        },
+
+        async loadProfile() {
+            this.loading = true;
+            try {
+                const res = await fetch('/api/profile');
+                if (res.ok) {
+                    const data = await res.json();
+                    this.profileWarning = data.warning || '';
+                    this.profile = { name:'', email:'', phone:'', linkedin:'', summary:'', ...(data.profile || {}) };
+                    // API returns structured data: { experiences, education, skills }
+                    this.extractedData = data.extracted || { experiences: [], education: [], skills: [] };
+                }
+            } catch (e) {
+                console.error('Failed to load profile:', e);
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        async activateProfile() {
+            if (this.activeProfile !== 'default') {
+                const r = await fetch('/api/profiles/active', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:this.activeProfile})});
+                if (!r.ok) { alert('Não foi possível selecionar o perfil.'); return; }
+            }
+            await this.loadProfile();
+        },
+        async createProfile() {
+            const name = prompt('Nome do novo perfil:'); if (!name) return;
+            const r = await fetch('/api/profiles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+            const d = await r.json(); if (!r.ok) { alert(d.error || 'Erro'); return; }
+            await fetch('/api/profiles/active',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:d.id})});
+            await this.init();
+        },
+        async renameProfile() {
+            const profile = this.profiles.find(p => p.id === this.activeProfile); if (!profile) return;
+            const name = prompt('Novo nome do perfil:', profile.name); if (!name) return;
+            const r = await fetch('/api/profiles/'+this.activeProfile,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+            if (!r.ok) { alert('Não foi possível renomear.'); return; } await this.init();
+        },
+        async deleteProfile() {
+            const profile = this.profiles.find(p => p.id === this.activeProfile); if (!profile || !confirm(`Excluir o perfil “${profile.name}” e seus dados associados?`)) return;
+            const r = await fetch('/api/profiles/'+this.activeProfile,{method:'DELETE'}); if (!r.ok) { alert('Não foi possível excluir.'); return; }
+            this.activeProfile = 'default'; await this.init();
+        },
+
+        handleDrop(event) {
+            this.dragOver = false;
+            const file = event.dataTransfer.files[0];
+            if (file) this.processFile(file);
+        },
+
+        handleFile(event) {
+            const file = event.target.files[0];
+            if (file) this.processFile(file);
+        },
+
+        async processFile(file) {
+            this.cvFileName = file.name;
+            this.cvUploaded = true;
+            try {
+                const formData = new FormData();
+                formData.append('file', file);
+                const res = await fetch('/api/cv/upload', { method: 'POST', body: formData });
+                if (res.ok) {
+                    const data = await res.json();
+                    this.extractedData = this.parseExtractedText(data.text || '');
+                    this.extractPersonalData(data.text || '');
+                } else {
+                    const err = await res.json().catch(() => ({}));
+                    alert('Erro ao extrair CV: ' + (err.error || 'Erro desconhecido'));
+                    this.cvUploaded = false;
+                }
+            } catch (e) {
+                alert('Erro: ' + e.message);
+                this.cvUploaded = false;
+            }
+        },
+
+        extractPersonalData(text) {
+            const lines=text.split('\n').map(s=>s.trim()).filter(Boolean);
+            const ignored=/^(profile|address|cv|curriculum vitae|resume|résumé|professional|technical|education|languages|nationality|contact|summary|experience|skills|software skills)\b/i;
+            const candidates=[]; let skipAddressValue=false;
+            for(const s of lines.slice(0,8)) {
+                if(/^address$/i.test(s)){skipAddressValue=true;continue;}
+                if(skipAddressValue){skipAddressValue=false;continue;}
+                if(s.length>=60) break;
+                if(!s.includes('@')&&!s.startsWith('linkedin')&&!s.includes('|')&&!ignored.test(s)&&!/^\+?[\d\s().-]+$/.test(s)&&!/^(email|phone|telephone|tel|address|location|nationality)\s*:/i.test(s)) candidates.push(s);
+            }
+            if(candidates.length) this.profile.name=candidates.slice(0,2).join(' ').replace(/\s+/g,' ').trim();
+            const email=text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i); if(email) this.profile.email=email[0];
+            const phone=text.match(/\+\d[\d\s()-]{7,}/); if(phone) this.profile.phone=phone[0].trim();
+            const linkedin=text.match(/(?:https?:\/\/)?linkedin\.com\/[^\s|]+/i); if(linkedin) this.profile.linkedin=linkedin[0];
+            const summary=text.match(/(?:PROFESSIONAL SUMMARY|RESUMO PROFISSIONAL|PROFILE)\s*\n([\s\S]*?)(?=\n(?:TECHNICAL SKILLS|SKILLS|SOFTWARE SKILLS|PROFESSIONAL EXPERIENCE|EXPERIENCE|EDUCATION|LANGUAGES)\b)/i);
+            if(summary) this.profile.summary=summary[1].replace(/\s*\n\s*/g,' ').trim();
+        },
+
+        parseExtractedText(text) {
+            const experiences = [], education = [], technicalSkills = [], professionalSkills = [], languages = [];
+            let currentSection = null, currentExp = null, currentEdu = null;
+            const lines=text.split('\n').map(s=>s.trim()).filter(Boolean);
+            const datePattern=/^(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+)?\d{4}(?:\s*[-–—]\s*(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+)?(?:\d{4}|present|current))?\*?$/i;
+            const stripBullet=s=>s.replace(/^[•●▪*-]\s*/, '').trim();
+            const saveExperience=()=>{if(currentExp && (currentExp.company||currentExp.role||currentExp.description)) experiences.push(currentExp); currentExp=null;};
+            const saveEducation=()=>{if(currentEdu) education.push(currentEdu); currentEdu=null;};
+            const levelForDots=count=>({1:'A1',2:'A2',3:'B1',4:'B2',5:'C2'}[Math.min(count,5)]||null);
+            const skillItems=(raw,dest)=>{
+                // In these CVs bullets delimit skills; repeated proficiency circles trail each item.
+                for(const chunk of raw.split(/\s+•\s+/)) {
+                    const item=chunk.replace(/(?:\s*[—–:-]\s*)?[●○◦◉◯·∙⋅★☆✓]+\s*$/g,'').replace(/[●○◦◉◯·∙⋅★☆✓]+/g,' ').replace(/\s+/g,' ').trim();
+                    if(item.length>1 && !/^[•●○◦◉◯·∙⋅★☆✓\s]+$/.test(item)) dest.push(item);
+                }
+            };
+            for(let idx=0;idx<lines.length;idx++) {
+                const value=lines[idx], lower=value.toLowerCase();
+                if(/^(professional experience|experience|experiência profissional)$/i.test(value)){saveExperience();saveEducation();currentSection='exp';continue;}
+                if(/^(education(?: & training)?|formação(?: acadêmica| e treinamento)?)$/i.test(value)){saveExperience();saveEducation();currentSection='edu';continue;}
+                if(/^(technical skills|software skills|habilidades técnicas)$/i.test(value)){saveExperience();currentSection='technical';continue;}
+                if(/^(professional skills|skills|habilidades comportamentais)$/i.test(value)){saveExperience();currentSection='professional';continue;}
+                if(/^(languages|idiomas)$/i.test(value)){saveExperience();currentSection='languages';continue;}
+                if(/^(professional summary|resumo profissional|profile)$/i.test(value)){saveExperience();currentSection='summary';continue;}
+                if(/^[A-Z][A-Z &/]{4,}$/.test(value)){saveExperience();saveEducation();currentSection=null;continue;}
+                if(currentSection==='exp') {
+                    const clean=stripBullet(value), parts=clean.split(/\s*\|\s*/);
+                    if(parts.length>=3 && datePattern.test(parts.at(-1))) {
+                        saveExperience(); currentExp={company:parts[0].trim(),role:parts.slice(1,-1).join(' | ').trim(),period:parts.at(-1).trim(),description:''}; continue;
+                    }
+                    if(datePattern.test(clean)){if(currentExp) currentExp.period=clean; continue;}
+                    const rolePeriod=clean.match(/^(.+?)\s*\|\s*(.+)$/);
+                    if(rolePeriod && datePattern.test(rolePeriod[2].trim())) {
+                        if(!currentExp) currentExp={company:'',role:'',period:'',description:''};
+                        if(!currentExp.role) currentExp.role=rolePeriod[1].trim(); currentExp.period=rolePeriod[2].trim(); continue;
+                    }
+                    const next=lines[idx+1]?stripBullet(lines[idx+1]):'';
+                    const nextAfter=lines[idx+2]?stripBullet(lines[idx+2]):'';
+                    const nextDate=datePattern.test(nextAfter) || datePattern.test(next);
+                    const nextIsDescription=/^[•●▪*-]\s*/.test(lines[idx+1]||'');
+                    if(currentExp && currentExp.company && !currentExp.role){currentExp.role=clean;continue;}
+                    if(nextDate && (!currentExp || currentExp.role || currentExp.period || !currentExp.description)) {
+                        saveExperience(); currentExp={company:clean,role:'',period:'',description:''}; continue;
+                    }
+                    if(currentExp && !currentExp.role && !/^[•●▪*-]\s*/.test(value)){currentExp.role=clean;continue;}
+                    if(currentExp && !currentExp.period && !currentExp.role && !nextIsDescription){currentExp.role=clean;continue;}
+                    if(currentExp) currentExp.description+=(currentExp.description?'\n':'')+clean;
+                    else currentExp={company:'',role:clean,period:'',description:''};
+                    continue;
+                }
+                if(currentSection==='edu') {
+                    if(value.includes('|')) {saveEducation();const p=value.split(/\s*\|\s*/);currentEdu={institution:p[0].trim(),degree:p.slice(1,-1).join(' | ').trim(),field:p.at(-1).trim()};}
+                    else if(currentEdu) currentEdu.field+=(currentEdu.field?' ':'')+stripBullet(value);
+                    continue;
+                }
+                if(currentSection==='technical'||currentSection==='professional') {
+                    const row=stripBullet(value); skillItems(row,currentSection==='technical'?technicalSkills:professionalSkills); continue;
+                }
+                if(currentSection==='languages') {
+                    for(const rawPart of value.split(/\s*\|\s*/)) {
+                        const part=rawPart.replace(/^[•▪*-]\s*/, '');
+                        const markerMatches=part.match(/[●•○◦◉◯·∙⋅★]/g)||[];
+                        const explicit=part.match(/\b(A1|A2|B1|B2|C1|C2)\b/i);
+                        if(!markerMatches.length&&!explicit&&(/[.!?]$/.test(part)||part.length>55)) continue;
+                        const label=part.replace(/[●•○◦◉◯·∙⋅★☆✓]+/g,' ').replace(/\s*[—–:-]\s*$/,'').replace(/\s+/g,' ').trim();
+                        const level=explicit?explicit[1].toUpperCase():levelForDots(markerMatches.length);
+                        if(label) languages.push(level?`${label} — ${level}`:label);
+                    }
+                }
+            }
+            saveExperience(); saveEducation();
+            const technical=[...new Set(technicalSkills)], professional=[...new Set(professionalSkills)];
+            return {experiences,education,skills:technical,technical_skills:technical,professional_skills:professional,languages};
+        },
+
+        async saveProfile() {
+            if (this.activeProfile === 'default') {
+                const name=prompt('O perfil legado é somente leitura para preservar os dados atuais. Dê um nome ao perfil que receberá este CV:');
+                if(!name) return;
+                const created=await fetch('/api/profiles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+                const result=await created.json(); if(!created.ok){alert(result.error||'Não foi possível criar o perfil');return;}
+                this.activeProfile=result.id;
+                await fetch('/api/profiles/active',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:result.id})});
+                this.profiles.push({id:result.id,name});
+            }
+            this.saving = true;
+            try {
+                // Build structured extracted data from the form fields
+                        const extracted = {
+                    experiences: this.extractedData?.experiences || [],
+                    education: this.extractedData?.education || [],
+                    skills: this.extractedData?.technical_skills || this.extractedData?.skills || [],
+                    technical_skills: this.extractedData?.technical_skills || this.extractedData?.skills || [],
+                    professional_skills: this.extractedData?.professional_skills || [],
+                    languages: this.extractedData?.languages || [],
+                };
+                const res = await fetch('/api/profile', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ profile: this.profile, extracted }),
+                });
+                if (res.ok) {
+                    alert('Perfil salvo com sucesso!');
+                } else {
+                    const err = await res.json().catch(() => ({}));
+                    alert('Erro ao salvar perfil: ' + (err.error || 'Erro desconhecido'));
+                }
+            } catch (e) {
+                alert('Erro: ' + e.message);
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async downloadCV() {
+            try {
+                const res = await fetch('/api/profile/download-cv', { method: 'POST' });
+                if (res.ok) {
+                    const blob = await res.blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'CV_' + (this.profile.name || 'profile').replace(/\s+/g, '_') + '.pdf';
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                } else {
+                    const err = await res.json().catch(() => ({}));
+                    alert('Erro ao gerar PDF: ' + (err.error || 'Erro desconhecido'));
+                }
+            } catch (e) {
+                alert('Erro: ' + e.message);
+            }
+        },
+    };
+}
+</script>{% endraw %}
+{% endblock %}

@@ -18,7 +18,7 @@ class FakeProvider:
     def generate_text(self, prompt, system_prompt, temperature=0.2):
         self.prompt = prompt
         self.system_prompt = system_prompt
-        return "Alex Martin\nJunior IT Support\nSkills: troubleshooting and hardware support."
+        return "Alex Example\nJunior IT Support\nSkills: troubleshooting and hardware support."
 
 
 class CVTailorTests(unittest.TestCase):
@@ -44,7 +44,7 @@ class CVTailorTests(unittest.TestCase):
             self.assertIn("master_cv", provider.prompt)
             self.assertIn("Junior IT Support", provider.prompt)
             self.assertIn("Never invent", provider.system_prompt)
-            self.assertIn("Alex Martin", output.read_text(encoding="utf-8"))
+            self.assertIn("Alex Example", output.read_text(encoding="utf-8"))
             self.assertEqual(output.stat().st_mode & 0o777, 0o600)
 
             pdf_output = Path(tmp) / "CV_TEST-0001.pdf"
@@ -55,7 +55,7 @@ class CVTailorTests(unittest.TestCase):
                 extracted_pdf_text = "\\n".join(
                     page.get_text() for page in pdf
                 )
-            self.assertIn("Alex Martin", extracted_pdf_text)
+            self.assertIn("Alex Example", extracted_pdf_text)
             self.assertIn("Junior IT Support", extracted_pdf_text)
 
 

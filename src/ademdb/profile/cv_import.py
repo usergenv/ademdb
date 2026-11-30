@@ -8,6 +8,38 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_PROFILE_PATH = PROJECT_ROOT / "data" / "private" / "candidate_profile.txt"
 
 
+def profile_data_to_text(data: dict) -> str:
+    """Serialize a structured saved profile into factual plain text."""
+    profile = data.get("profile", {})
+    extracted = data.get("extracted", {})
+    lines = [profile.get("name", "")]
+    contacts = [profile.get(k, "") for k in ("email", "phone", "linkedin") if profile.get(k)]
+    if contacts: lines.append(" | ".join(contacts))
+    for title, value in (("PROFESSIONAL SUMMARY", profile.get("summary")),):
+        if value: lines.extend(["", title, value])
+    skill_sections = (
+        ("TECHNICAL SKILLS", extracted.get("technical_skills", extracted.get("skills", []))),
+        ("PROFESSIONAL SKILLS", extracted.get("professional_skills", [])),
+        ("LANGUAGES", extracted.get("languages", [])),
+    )
+    for title, values in skill_sections:
+        if values: lines.extend(["", title, *[f"• {v}" for v in values]])
+    experiences = extracted.get("experiences", [])
+    if experiences:
+        lines.extend(["", "PROFESSIONAL EXPERIENCE"])
+        for e in experiences:
+            if e.get("company"): lines.append(e["company"])
+            if e.get("role") or e.get("period"): lines.append(" | ".join(v for v in (e.get("role", ""), e.get("period", "")) if v))
+            lines.extend(f"• {d}" for d in e.get("description", "").splitlines() if d.strip())
+    education = extracted.get("education", [])
+    if education:
+        lines.extend(["", "EDUCATION & TRAINING"])
+        for e in education:
+            if e.get("institution"): lines.append(e["institution"])
+            if e.get("degree") or e.get("field"): lines.append(" - ".join(v for v in (e.get("degree", ""), e.get("field", "")) if v))
+    return "\n".join(line for line in lines if line)
+
+
 def extract_cv_text(cv_path: str | Path) -> str:
     """Extract readable text from a PDF or DOCX CV."""
     source = Path(cv_path).expanduser().resolve()
