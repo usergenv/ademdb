@@ -760,13 +760,9 @@ async def api_profile_matches(limit: int = 10, profile_id: str | None = None):
         saved = json.loads(target.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return JSONResponse(status_code=500, content={"error": "Não foi possível ler os dados do perfil selecionado."})
-    profile = saved.get("profile", {}); extracted = saved.get("extracted", {})
-    experience_terms = [" ".join(str(e.get(key, "")) for key in ("role", "description")) for e in extracted.get("experiences", [])]
-    skills = extracted.get("technical_skills", extracted.get("skills", []))
-    languages = extracted.get("languages", [])
-    terms = set(re.findall(r"[a-zA-ZÀ-ÿ0-9+.#]{3,}", " ".join([profile.get("summary", ""), *map(str, skills), *map(str, languages), *experience_terms]).lower()))
+    terms = _profile_match_terms(saved)
     if not terms:
-        return JSONResponse(status_code=422, content={"error": "O perfil selecionado ainda não contém resumo, competências ou experiências para comparar."})
+        return JSONResponse(status_code=422, content={"error": "O perfil ainda não tem resumo, competências ou experiências comparáveis. Importe o CV, revise esses campos e salve o perfil antes de atualizar o matching."})
     conn = get_db()
     try:
         rows = conn.execute("SELECT ref,title,url,listing_json,detail_json FROM offers WHERE active=1 ORDER BY last_seen DESC").fetchall()
@@ -777,13 +773,38 @@ async def api_profile_matches(limit: int = 10, profile_id: str | None = None):
         common=terms.intersection(set(re.findall(r"[a-zA-ZÀ-ÿ0-9+.#]{3,}",text)))
         if common: matches.append({"ref":row["ref"],"title":row["title"],"url":row["url"],"match_score":len(common),"matched_terms":sorted(common)[:8]})
     matches.sort(key=lambda x:(x["match_score"],x["ref"]),reverse=True)
-    saved["matches"]=[m["ref"] for m in matches[:max(1,min(limit,100))]]
+    limited_matches = matches[:max(1,min(limit,100))]
+    saved["matches"]=[m["ref"] for m in limited_matches]
+    saved["match_results"] = limited_matches
     try:
         target.write_text(json.dumps(saved,ensure_ascii=False,indent=2),encoding="utf-8")
         os.chmod(target, 0o600)
     except OSError:
         return JSONResponse(status_code=500, content={"error": "O matching foi calculado, mas não foi possível salvar o resultado neste perfil."})
-    return {"profile":saved.get("name",target.stem),"profile_id":target.stem,"total_matches":len(matches),"matches":matches[:max(1,min(limit,100))]}
+    return {"profile":saved.get("name",target.stem),"profile_id":target.stem,"total_matches":len(matches),"matches":limited_matches}
+
+
+def _profile_match_terms(saved: dict) -> set[str]:
+    """Build lexical comparison terms from the selected, persisted Master CV."""
+    profile = saved.get("profile", {})
+    extracted = saved.get("extracted", {})
+    experience_terms = [
+        " ".join(str(experience.get(key, "")) for key in ("role", "description"))
+        for experience in extracted.get("experiences", [])
+        if isinstance(experience, dict)
+    ]
+    skills = []
+    for key in ("technical_skills", "skills", "professional_skills"):
+        values = extracted.get(key, [])
+        if isinstance(values, str):
+            values = [values]
+        if isinstance(values, list):
+            skills.extend(str(value) for value in values if str(value).strip())
+    languages = extracted.get("languages", [])
+    source = " ".join(
+        [str(profile.get("summary", "")), *skills, *map(str, languages), *experience_terms]
+    ).lower()
+    return set(re.findall(r"[a-zA-ZÀ-ÿ0-9+.#]{3,}", source))
 
 @app.get("/api/profile")
 async def api_get_profile():
@@ -1405,6 +1426,7 @@ async def api_cv_upload(request: Request):
         os.environ.setdefault("ADEMDB_DATABASE", str(get_db_path()))
 
         from ademdb.profile.cv_import import extract_cv_text
+        from ademdb.profile.cv_parser import parse_cv_text
         import tempfile
         content = await file.read()
         # Write to temp file so extract_cv_text can read it (expects a path)
@@ -1419,7 +1441,8 @@ async def api_cv_upload(request: Request):
             except OSError:
                 pass
 
-        return {"ok": True, "text": text[:5000], "filename": filename}
+        structured = parse_cv_text(text)
+        return {"ok": True, "text": text, "filename": filename, **structured}
     except Exception as e:
         return JSONResponse(status_code=500, content={"error": str(e)})
 
@@ -1507,10 +1530,11 @@ async def api_generate_applications(data: dict):
 @app.get("/api/applications/download/{ref}")
 async def api_download_application(ref: str):
     """Download generated application PDF for an offer."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", ref):
+        return JSONResponse(status_code=400, content={"error": "Referência de oferta inválida."})
     profile_path = _active_profile_path()
     apps_dir = get_apps_dir() / (profile_path.stem if profile_path.suffix == ".json" else "default") / ref
-    if apps_dir.exists():
-        pdf_files = list(apps_dir.glob("*.pdf"))
-        if pdf_files:
-            return FileResponse(str(pdf_files[0]), media_type="application/pdf", filename=pdf_files[0].name)
+    tailored_pdf = apps_dir / f"CV_{ref}.pdf"
+    if tailored_pdf.is_file():
+        return FileResponse(str(tailored_pdf), media_type="application/pdf", filename=tailored_pdf.name)
     return JSONResponse(status_code=404, content={"error": "PDF not found"})

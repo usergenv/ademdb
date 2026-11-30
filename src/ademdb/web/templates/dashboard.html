@@ -44,7 +44,7 @@
                 <svg class="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
             </div>
             <p class="text-3xl font-bold text-purple-400" x-text="status.scores_saved || '—'"></p>
-            <p class="text-xs text-gray-500 mt-1">Ofertas avaliadas</p>
+            <p class="text-xs text-gray-500 mt-1">Scoring global compartilhado; não é matching individual por perfil.</p>
         </div>
 
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
@@ -138,7 +138,7 @@
     <!-- Top offers -->
     <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 mb-8">
         <div class="flex items-center justify-between mb-4">
-            <h3 class="text-lg font-semibold text-white" x-text="activeProfile === 'default' ? 'Top 10 Ofertas por Score compartilhado' : 'Top 10 Matches do Perfil'">Top 10 Ofertas por Score compartilhado</h3>
+            <h3 class="text-lg font-semibold text-white" x-text="activeProfile === 'default' ? 'Top 10 Ofertas por Score global compartilhado' : 'Top 10 Matches do Perfil'">Top 10 Ofertas por Score global compartilhado</h3>
             <a href="/offers" class="text-emerald-400 hover:text-emerald-300 text-sm">Ver todas →</a>
         </div>
         <template x-if="topOffers.length > 0">
@@ -150,7 +150,7 @@
                             <th class="text-left py-2 px-3">Título</th>
                             <th x-show="activeProfile === 'default'" class="text-right py-2 px-3">Carreira</th>
                             <th x-show="activeProfile === 'default'" class="text-right py-2 px-3">Emprego</th>
-                            <th class="text-right py-2 px-3" x-text="activeProfile === 'default' ? 'Total' : 'Termos coincidentes'"></th>
+            <th class="text-right py-2 px-3" x-text="activeProfile === 'default' ? 'Total global' : 'Score lexical do perfil'"></th>
                         </tr>
                     </thead>
                     <tbody>

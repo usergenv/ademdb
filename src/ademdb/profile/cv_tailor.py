@@ -93,6 +93,15 @@ def tailor_cv(
 
     if len(tailored_text) < 40:
         raise ValueError("Le modèle a retourné un CV trop court.")
+    normalized = lambda value: re.sub(r"\s+", " ", value).strip().casefold()
+    if normalized(tailored_text) == normalized(master_text):
+        raise ValueError("O modelo retornou o Master CV sem personalização.")
+    title_terms = set(re.findall(r"[a-zA-ZÀ-ÿ0-9+.#]{3,}", offer.title or ""))
+    tailored_terms = set(re.findall(r"[a-zA-ZÀ-ÿ0-9+.#]{3,}", tailored_text))
+    if title_terms and not {term.casefold() for term in title_terms}.intersection(
+        term.casefold() for term in tailored_terms
+    ):
+        raise ValueError("O CV gerado não menciona o cargo da oferta selecionada.")
 
     destination_dir = Path(output_dir).expanduser().resolve()
     destination_dir.mkdir(parents=True, exist_ok=True)

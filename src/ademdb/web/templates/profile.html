@@ -66,8 +66,9 @@
                 <template x-if="cvUploaded">
                     <div>
                         <svg class="w-12 h-12 text-emerald-400 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                        <p class="text-emerald-400 font-medium">CV carregado com sucesso</p>
+                        <p class="text-emerald-400 font-medium">Arquivo recebido</p>
                         <p class="text-gray-500 text-sm mt-1 mb-3" x-text="'Arquivo: ' + cvFileName"></p>
+                        <p class="text-sm mb-3" :class="rawExtractedText.trim() ? 'text-emerald-400' : 'text-amber-300'" x-text="rawExtractedText.trim() ? 'Texto extraído' : 'Nenhum texto foi extraído; revise manualmente.'"></p>
                         <button @click="cvUploaded = false; extractedData = { experiences: [], education: [], skills: [] }; $refs.fileInput.value = ''"
                                 class="text-sm text-gray-400 hover:text-white underline transition-colors">
                             🔄 Carregar outro arquivo
@@ -77,11 +78,21 @@
             </div>
         </div>
 
+        <template x-if="cvUploaded && rawExtractedText">
+            <details class="bg-gray-900 border border-gray-800 rounded-xl p-4 mb-6">
+                <summary class="text-sm font-medium text-gray-300 cursor-pointer">Texto bruto extraído do arquivo</summary>
+                <pre class="mt-3 max-h-72 overflow-auto whitespace-pre-wrap text-xs text-gray-400" x-text="rawExtractedText"></pre>
+            </details>
+        </template>
+
         <!-- Extracted data -->
-        <template x-if="extractedData && (extractedData.experiences?.length > 0 || extractedData.education?.length > 0 || extractedData.skills?.length > 0 || extractedData.professional_skills?.length > 0 || extractedData.languages?.length > 0)">
+        <template x-if="cvUploaded || (extractedData && (extractedData.experiences?.length > 0 || extractedData.education?.length > 0 || extractedData.skills?.length > 0 || extractedData.professional_skills?.length > 0 || extractedData.languages?.length > 0))">
             <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6">
-                <h3 class="text-lg font-semibold text-white mb-4">Dados Extraídos</h3>
-                <p class="text-sm text-emerald-400 mb-4">✓ Dados extraídos do CV. Revise e edite antes de salvar.</p>
+                <h3 class="text-lg font-semibold text-white mb-2">Dados estruturados para revisão</h3>
+                <p class="text-sm text-emerald-400 mb-2" x-show="hasStructuredData()">Dados estruturados identificados. Confira e edite os campos antes de salvar.</p>
+                <p class="text-sm text-amber-300 mb-2" x-show="!hasStructuredData()">O arquivo foi recebido, mas nenhum dado estruturado foi reconhecido.</p>
+                <p class="text-sm text-gray-400 mb-2">A extração automática pode ficar incompleta. Confira cada campo antes de salvar.</p>
+                <p class="text-sm text-amber-300 mb-4" x-show="extractionReviewItems().length">Precisa de revisão: <span x-text="extractionReviewItems().join(', ')"></span></p>
 
                 <!-- Experiences -->
                 <div class="mb-6">
@@ -89,10 +100,16 @@
                     <template x-for="(exp, i) in extractedData.experiences" :key="i">
                         <div class="bg-gray-800 rounded-lg p-4 mb-3 space-y-2">
                             <input type="text" x-model="extractedData.experiences[i].company" placeholder="Empresa" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                            <input type="text" x-model="extractedData.experiences[i].location" placeholder="Localização" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
                             <div class="flex gap-2">
-                                <input type="text" x-model="extractedData.experiences[i].period" placeholder="Período" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
                                 <input type="text" x-model="extractedData.experiences[i].role" placeholder="Cargo" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                                <input type="text" x-model="extractedData.experiences[i].period" placeholder="Período original" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
                             </div>
+                            <div class="flex gap-2">
+                                <input type="text" x-model="extractedData.experiences[i].start_date" placeholder="Data inicial" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                                <input type="text" x-model="extractedData.experiences[i].end_date" placeholder="Data final" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                            </div>
+                            <label class="flex items-center gap-2 text-xs text-gray-400"><input type="checkbox" x-model="extractedData.experiences[i].is_current"> Emprego atual</label>
                             <textarea x-model="extractedData.experiences[i].description" placeholder="Descrição das atividades" rows="2" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500"></textarea>
                         </div>
                     </template>
@@ -104,10 +121,14 @@
                     <template x-for="(edu, i) in extractedData.education" :key="i">
                         <div class="bg-gray-800 rounded-lg p-4 mb-3 space-y-2">
                             <input type="text" x-model="extractedData.education[i].institution" placeholder="Instituição" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                            <input type="text" x-model="extractedData.education[i].location" placeholder="Localização" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
                             <div class="flex gap-2">
                                 <input type="text" x-model="extractedData.education[i].degree" placeholder="Grau" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
                                 <input type="text" x-model="extractedData.education[i].field" placeholder="Curso" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
                             </div>
+                            <input type="text" x-model="extractedData.education[i].period" placeholder="Período" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                            <div class="flex gap-2"><input type="text" x-model="extractedData.education[i].start_date" placeholder="Data inicial" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500"><input type="text" x-model="extractedData.education[i].end_date" placeholder="Data final" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500"></div>
+                            <textarea x-model="extractedData.education[i].description" placeholder="Descrição" rows="2" class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white focus:outline-none focus:border-emerald-500"></textarea>
                         </div>
                     </template>
                 </div>
@@ -174,9 +195,10 @@
 function profilePage() {
     return {
         profile: { name: '', email: '', phone: '', linkedin: '', summary: '' },
-        extractedData: [],
+        extractedData: { experiences: [], education: [], skills: [], technical_skills: [], professional_skills: [], languages: [] },
         cvUploaded: false,
         cvFileName: '',
+        rawExtractedText: '',
         dragOver: false,
         loading: true,
         saving: false,
@@ -199,6 +221,7 @@ function profilePage() {
                     this.profile = { name:'', email:'', phone:'', linkedin:'', summary:'', ...(data.profile || {}) };
                     // API returns structured data: { experiences, education, skills }
                     this.extractedData = data.extracted || { experiences: [], education: [], skills: [] };
+                    this.rawExtractedText = this.extractedData.raw_text || '';
                 }
             } catch (e) {
                 console.error('Failed to load profile:', e);
@@ -246,15 +269,19 @@ function profilePage() {
 
         async processFile(file) {
             this.cvFileName = file.name;
-            this.cvUploaded = true;
+            this.cvUploaded = false;
+            this.rawExtractedText = '';
             try {
                 const formData = new FormData();
                 formData.append('file', file);
                 const res = await fetch('/api/cv/upload', { method: 'POST', body: formData });
                 if (res.ok) {
                     const data = await res.json();
-                    this.extractedData = this.parseExtractedText(data.text || '');
-                    this.extractPersonalData(data.text || '');
+                    this.rawExtractedText = data.text || '';
+                    if (!data.profile || !data.extracted) throw new Error('O servidor não retornou os campos estruturados do CV.');
+                    this.profile = { name: '', email: '', phone: '', linkedin: '', summary: '', ...data.profile };
+                    this.extractedData = { experiences: [], education: [], skills: [], technical_skills: [], professional_skills: [], languages: [], ...data.extracted };
+                    this.cvUploaded = true;
                 } else {
                     const err = await res.json().catch(() => ({}));
                     alert('Erro ao extrair CV: ' + (err.error || 'Erro desconhecido'));
@@ -266,97 +293,49 @@ function profilePage() {
             }
         },
 
-        extractPersonalData(text) {
-            const lines=text.split('\n').map(s=>s.trim()).filter(Boolean);
-            const ignored=/^(profile|address|cv|curriculum vitae|resume|résumé|professional|technical|education|languages|nationality|contact|summary|experience|skills|software skills)\b/i;
-            const candidates=[]; let skipAddressValue=false;
-            for(const s of lines.slice(0,8)) {
-                if(/^address$/i.test(s)){skipAddressValue=true;continue;}
-                if(skipAddressValue){skipAddressValue=false;continue;}
-                if(s.length>=60) break;
-                if(!s.includes('@')&&!s.startsWith('linkedin')&&!s.includes('|')&&!ignored.test(s)&&!/^\+?[\d\s().-]+$/.test(s)&&!/^(email|phone|telephone|tel|address|location|nationality)\s*:/i.test(s)) candidates.push(s);
-            }
-            if(candidates.length) this.profile.name=candidates.slice(0,2).join(' ').replace(/\s+/g,' ').trim();
-            const email=text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i); if(email) this.profile.email=email[0];
-            const phone=text.match(/\+\d[\d\s()-]{7,}/); if(phone) this.profile.phone=phone[0].trim();
-            const linkedin=text.match(/(?:https?:\/\/)?linkedin\.com\/[^\s|]+/i); if(linkedin) this.profile.linkedin=linkedin[0];
-            const summary=text.match(/(?:PROFESSIONAL SUMMARY|RESUMO PROFISSIONAL|PROFILE)\s*\n([\s\S]*?)(?=\n(?:TECHNICAL SKILLS|SKILLS|SOFTWARE SKILLS|PROFESSIONAL EXPERIENCE|EXPERIENCE|EDUCATION|LANGUAGES)\b)/i);
-            if(summary) this.profile.summary=summary[1].replace(/\s*\n\s*/g,' ').trim();
+        extractionReviewItems() {
+            const missing = [];
+            if (!this.profile.name) missing.push('nome');
+            if (!this.profile.email) missing.push('email');
+            if (!this.profile.phone) missing.push('telefone');
+            if (!this.profile.linkedin) missing.push('LinkedIn');
+            if (!this.profile.summary) missing.push('resumo profissional');
+            if (!this.extractedData?.experiences?.length) missing.push('experiências profissionais');
+            if (!this.extractedData?.education?.length) missing.push('formação acadêmica');
+            if (!(this.extractedData?.technical_skills?.length || this.extractedData?.skills?.length)) missing.push('competências técnicas');
+            if (!this.extractedData?.languages?.length) missing.push('idiomas');
+            (this.extractedData?.experiences || []).forEach((item, index) => {
+                if (!item.company) missing.push(`empresa da experiência ${index + 1}`);
+                if (!item.role) missing.push(`cargo da experiência ${index + 1}`);
+                if (!item.period) missing.push(`período da experiência ${index + 1}`);
+            });
+            (this.extractedData?.education || []).forEach((item, index) => {
+                if (!item.institution) missing.push(`instituição da formação ${index + 1}`);
+                if (!item.degree && !item.field) missing.push(`curso da formação ${index + 1}`);
+            });
+            return missing;
         },
 
-        parseExtractedText(text) {
-            const experiences = [], education = [], technicalSkills = [], professionalSkills = [], languages = [];
-            let currentSection = null, currentExp = null, currentEdu = null;
-            const lines=text.split('\n').map(s=>s.trim()).filter(Boolean);
-            const datePattern=/^(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+)?\d{4}(?:\s*[-–—]\s*(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+)?(?:\d{4}|present|current))?\*?$/i;
-            const stripBullet=s=>s.replace(/^[•●▪*-]\s*/, '').trim();
-            const saveExperience=()=>{if(currentExp && (currentExp.company||currentExp.role||currentExp.description)) experiences.push(currentExp); currentExp=null;};
-            const saveEducation=()=>{if(currentEdu) education.push(currentEdu); currentEdu=null;};
-            const levelForDots=count=>({1:'A1',2:'A2',3:'B1',4:'B2',5:'C2'}[Math.min(count,5)]||null);
-            const skillItems=(raw,dest)=>{
-                // In these CVs bullets delimit skills; repeated proficiency circles trail each item.
-                for(const chunk of raw.split(/\s+•\s+/)) {
-                    const item=chunk.replace(/(?:\s*[—–:-]\s*)?[●○◦◉◯·∙⋅★☆✓]+\s*$/g,'').replace(/[●○◦◉◯·∙⋅★☆✓]+/g,' ').replace(/\s+/g,' ').trim();
-                    if(item.length>1 && !/^[•●○◦◉◯·∙⋅★☆✓\s]+$/.test(item)) dest.push(item);
-                }
+        hasStructuredData() {
+            return Boolean(this.profile.name || this.profile.email || this.profile.phone || this.profile.linkedin || this.profile.summary ||
+                this.extractedData?.experiences?.length || this.extractedData?.education?.length || this.extractedData?.technical_skills?.length ||
+                this.extractedData?.skills?.length || this.extractedData?.professional_skills?.length || this.extractedData?.languages?.length);
+        },
+
+        buildSavePayload() {
+            const technical = this.extractedData?.technical_skills || this.extractedData?.skills || [];
+            return {
+                profile: this.profile,
+                extracted: {
+                    experiences: this.extractedData?.experiences || [],
+                    education: this.extractedData?.education || [],
+                    skills: technical,
+                    technical_skills: technical,
+                    professional_skills: this.extractedData?.professional_skills || [],
+                    languages: this.extractedData?.languages || [],
+                    raw_text: this.rawExtractedText || this.extractedData?.raw_text || '',
+                },
             };
-            for(let idx=0;idx<lines.length;idx++) {
-                const value=lines[idx], lower=value.toLowerCase();
-                if(/^(professional experience|experience|experiência profissional)$/i.test(value)){saveExperience();saveEducation();currentSection='exp';continue;}
-                if(/^(education(?: & training)?|formação(?: acadêmica| e treinamento)?)$/i.test(value)){saveExperience();saveEducation();currentSection='edu';continue;}
-                if(/^(technical skills|software skills|habilidades técnicas)$/i.test(value)){saveExperience();currentSection='technical';continue;}
-                if(/^(professional skills|skills|habilidades comportamentais)$/i.test(value)){saveExperience();currentSection='professional';continue;}
-                if(/^(languages|idiomas)$/i.test(value)){saveExperience();currentSection='languages';continue;}
-                if(/^(professional summary|resumo profissional|profile)$/i.test(value)){saveExperience();currentSection='summary';continue;}
-                if(/^[A-Z][A-Z &/]{4,}$/.test(value)){saveExperience();saveEducation();currentSection=null;continue;}
-                if(currentSection==='exp') {
-                    const clean=stripBullet(value), parts=clean.split(/\s*\|\s*/);
-                    if(parts.length>=3 && datePattern.test(parts.at(-1))) {
-                        saveExperience(); currentExp={company:parts[0].trim(),role:parts.slice(1,-1).join(' | ').trim(),period:parts.at(-1).trim(),description:''}; continue;
-                    }
-                    if(datePattern.test(clean)){if(currentExp) currentExp.period=clean; continue;}
-                    const rolePeriod=clean.match(/^(.+?)\s*\|\s*(.+)$/);
-                    if(rolePeriod && datePattern.test(rolePeriod[2].trim())) {
-                        if(!currentExp) currentExp={company:'',role:'',period:'',description:''};
-                        if(!currentExp.role) currentExp.role=rolePeriod[1].trim(); currentExp.period=rolePeriod[2].trim(); continue;
-                    }
-                    const next=lines[idx+1]?stripBullet(lines[idx+1]):'';
-                    const nextAfter=lines[idx+2]?stripBullet(lines[idx+2]):'';
-                    const nextDate=datePattern.test(nextAfter) || datePattern.test(next);
-                    const nextIsDescription=/^[•●▪*-]\s*/.test(lines[idx+1]||'');
-                    if(currentExp && currentExp.company && !currentExp.role){currentExp.role=clean;continue;}
-                    if(nextDate && (!currentExp || currentExp.role || currentExp.period || !currentExp.description)) {
-                        saveExperience(); currentExp={company:clean,role:'',period:'',description:''}; continue;
-                    }
-                    if(currentExp && !currentExp.role && !/^[•●▪*-]\s*/.test(value)){currentExp.role=clean;continue;}
-                    if(currentExp && !currentExp.period && !currentExp.role && !nextIsDescription){currentExp.role=clean;continue;}
-                    if(currentExp) currentExp.description+=(currentExp.description?'\n':'')+clean;
-                    else currentExp={company:'',role:clean,period:'',description:''};
-                    continue;
-                }
-                if(currentSection==='edu') {
-                    if(value.includes('|')) {saveEducation();const p=value.split(/\s*\|\s*/);currentEdu={institution:p[0].trim(),degree:p.slice(1,-1).join(' | ').trim(),field:p.at(-1).trim()};}
-                    else if(currentEdu) currentEdu.field+=(currentEdu.field?' ':'')+stripBullet(value);
-                    continue;
-                }
-                if(currentSection==='technical'||currentSection==='professional') {
-                    const row=stripBullet(value); skillItems(row,currentSection==='technical'?technicalSkills:professionalSkills); continue;
-                }
-                if(currentSection==='languages') {
-                    for(const rawPart of value.split(/\s*\|\s*/)) {
-                        const part=rawPart.replace(/^[•▪*-]\s*/, '');
-                        const markerMatches=part.match(/[●•○◦◉◯·∙⋅★]/g)||[];
-                        const explicit=part.match(/\b(A1|A2|B1|B2|C1|C2)\b/i);
-                        if(!markerMatches.length&&!explicit&&(/[.!?]$/.test(part)||part.length>55)) continue;
-                        const label=part.replace(/[●•○◦◉◯·∙⋅★☆✓]+/g,' ').replace(/\s*[—–:-]\s*$/,'').replace(/\s+/g,' ').trim();
-                        const level=explicit?explicit[1].toUpperCase():levelForDots(markerMatches.length);
-                        if(label) languages.push(level?`${label} — ${level}`:label);
-                    }
-                }
-            }
-            saveExperience(); saveEducation();
-            const technical=[...new Set(technicalSkills)], professional=[...new Set(professionalSkills)];
-            return {experiences,education,skills:technical,technical_skills:technical,professional_skills:professional,languages};
         },
 
         async saveProfile() {
@@ -371,19 +350,10 @@ function profilePage() {
             }
             this.saving = true;
             try {
-                // Build structured extracted data from the form fields
-                        const extracted = {
-                    experiences: this.extractedData?.experiences || [],
-                    education: this.extractedData?.education || [],
-                    skills: this.extractedData?.technical_skills || this.extractedData?.skills || [],
-                    technical_skills: this.extractedData?.technical_skills || this.extractedData?.skills || [],
-                    professional_skills: this.extractedData?.professional_skills || [],
-                    languages: this.extractedData?.languages || [],
-                };
                 const res = await fetch('/api/profile', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ profile: this.profile, extracted }),
+                    body: JSON.stringify(this.buildSavePayload()),
                 });
                 if (res.ok) {
                     alert('Perfil salvo com sucesso!');
