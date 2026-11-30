@@ -1,9 +1,14 @@
 import json
 import sqlite3
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from ademdb.web import app as web_app
+from ademdb import config
+
+# Prevent app import from implicitly reading a project-local .env.
+with patch.object(config, "load_env", lambda path=None: None):
+    from ademdb.web import app as web_app
 
 
 def test_profile_matching_is_scoped_to_selected_profile(tmp_path, monkeypatch):
@@ -62,8 +67,21 @@ def test_profile_matching_is_scoped_to_selected_profile(tmp_path, monkeypatch):
     assert alpha_saved["matches"] == ["offer-python"]
     assert beta_saved["matches"] == ["offer-design"]
 
+    # Generic SKILLS headings are classified as professional_skills by the
+    # profile parser; they still need to participate in matching.
+    skills_only = profiles / "skills-only.json"
+    skills_only.write_text(json.dumps({
+        "name": "Skills Only",
+        "profile": {"summary": ""},
+        "extracted": {"professional_skills": ["Illustration"]},
+        "matches": [],
+    }), encoding="utf-8")
+    skills_result = client.post("/api/profile/matches?profile_id=skills-only")
+    assert skills_result.status_code == 200
+    assert [item["ref"] for item in skills_result.json()["matches"]] == ["offer-design"]
+
     empty = profiles / "empty.json"
     empty.write_text(json.dumps({"name": "Empty", "profile": {}, "extracted": {}, "matches": []}), encoding="utf-8")
     response = client.post("/api/profile/matches?profile_id=empty")
     assert response.status_code == 422
-    assert response.json()["error"]
+    assert "revise esses campos e salve" in response.json()["error"]

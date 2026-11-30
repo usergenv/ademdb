@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ademdb.core.offer import Offer
 from ademdb.profile.cv_tailor import tailor_cv
+from ademdb.profile.cv_import import extract_cv_text
 
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "pdf_samples"
@@ -57,6 +58,25 @@ class CVTailorTests(unittest.TestCase):
                 )
             self.assertIn("Alex Example", extracted_pdf_text)
             self.assertIn("Junior IT Support", extracted_pdf_text)
+
+    def test_tailor_cv_rejects_unmodified_or_unrelated_model_output(self):
+        source_text = extract_cv_text(FIXTURES / "sample_master_cv_fictional.pdf")
+        offer = Offer(ref="TEST-0002", title="Junior IT Support")
+
+        class StaticProvider:
+            def __init__(self, value):
+                self.value = value
+
+            def generate_text(self, **kwargs):
+                return self.value
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "sem personalização"):
+                tailor_cv(offer, tmp, master_cv_path=FIXTURES / "sample_master_cv_fictional.pdf",
+                          provider=StaticProvider(source_text))
+            with self.assertRaisesRegex(ValueError, "não menciona o cargo"):
+                tailor_cv(offer, tmp, master_cv_path=FIXTURES / "sample_master_cv_fictional.pdf",
+                          provider=StaticProvider("A factual but generic candidate document " * 4))
 
 
 if __name__ == "__main__":
